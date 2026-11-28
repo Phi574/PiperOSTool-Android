@@ -3,9 +3,7 @@
     <string name="piperos_2fa_summary">Generate verification codes for multiple service accounts.</string>
     <string name="home_whats_new">What’s new</string>
     <string name="home_whats_new_summary">See changes and version history</string>
-    <string name="window_v4_notice_title">V4.0.0.PRE NEW</string>
-    <string name="window_v4_notice_summary">Version V4.0.0.PRE NEW will bring major changes to PiperOS Tool, make features easier to manage and improve optimization for devices from Android 11 through the latest Android 17.</string>
-    <string name="window_v4_notice_detail">The feature interfaces and app layout will be optimized. Connection speed and deep device customization (NO ROOT) will be improved. The layout will be easier to organize and use. Users will be able to try the app without signing in, but features that require sign-in will remain unavailable. More features and fixes will arrive in upcoming updates. Stay tuned!\n\nWritten on behalf of PiperOS Tool. Thanks</string>
+    <string name="info_product_footer">This is the official product of Dev Hoàng Văn Phi, PiperOS Tool. It does not collect user information or engage in unlawful conduct that could affect users. All information is publicly disclosed to support the development and building of PiperOS Tool.</string>
     <string name="whats_new_current_version">CURRENT VERSION · %1$s</string>
     <string name="whats_new_current_fallback">No detailed release notes were found for version %1$s.</string>
     <string name="whats_new_show_all">View all versions</string>
@@ -117,10 +115,21 @@
     <string name="lock_connection_required">Connection required</string>
     <string name="lock_no_offline_data">No synchronized lock data is available. Connect once to verify securely.</string>
     <string name="settings_lock_offline">Online lock settings are hidden while offline</string>
-    <string name="settings_color_mode">Color mode</string>
-    <string name="settings_color_system">Follow system</string>
+    <string name="settings_color_mode">Theme</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_overview">OVERVIEW</string>
+    <string name="settings_accent_color">Accent color</string>
+    <string name="settings_color_system">System</string>
     <string name="settings_color_light">Light</string>
     <string name="settings_color_dark">Dark</string>
+    <string name="settings_accent_blue">Blue</string>
+    <string name="settings_accent_red">Red</string>
+    <string name="settings_accent_orange">Orange</string>
+    <string name="settings_accent_pink">Pink</string>
+    <string name="settings_accent_green">Green</string>
+    <string name="settings_accent_teal">Teal</string>
+    <string name="settings_accent_purple">Purple</string>
+    <string name="settings_selected">selected</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_vi">Vietnamese</string>
     <string name="settings_language_en">English</string>
@@ -312,7 +321,7 @@
     <string name="piperos_file_manager">PiperOS File Manager</string>
     <string name="apk_editor_title">APK Editor</string>
     <string name="action_backup">BACK UP</string>
-    <string name="info_screen_title">PIPEROS INFO</string>
+    <string name="info_screen_title">PiperOS Tool info</string>
     <string name="android_device">Android device</string>
     <string name="piperos_file_manager_summary">Browse, search, open, compress and extract device files.</string>
 
@@ -572,6 +581,7 @@
     <string name="pps_pairing_success">Android granted PiperOS ADB access</string>
     <string name="pps_pairing_failed">Could not pair PiperOS</string>
     <string name="pps_pairing_failed_message">Check Wireless debugging, reopen the pairing-code screen, and try a new code.</string>
+    <string name="pps_pairing_tls_exporter_unavailable">This device does not provide the TLS component required for ADB pairing. Update Android and try pairing again.</string>
     <string name="pps_shizuku_title">Shizuku / SUI method</string>
     <string name="pps_shizuku_installed_message">Shizuku is installed. Open it, start its service through Wireless debugging (or SUI with root), then grant PiperOS access. This method is separate from PiperOS automatic mode.</string>
     <string name="pps_shizuku_missing_message">Shizuku was not found. Install and start Shizuku/SUI first, or choose PiperOS (Automatic) to use PiperOS’s own connection.</string>

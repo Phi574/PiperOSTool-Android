@@ -121,43 +121,59 @@
                     android:text="@string/apple_mirror_resolution"
                     android:textColor="@color/remote_text_secondary"
                     android:textStyle="bold" />
-                <com.google.android.material.button.MaterialButtonToggleGroup
+                <FrameLayout
                     android:id="@+id/appleMirrorResolutionGroup"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:layout_marginTop="8dp"
-                    app:checkedButton="@id/btnAppleMirror1080"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-                    <com.google.android.material.button.MaterialButton
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <View
+                        android:id="@+id/appleMirrorResolutionIndicator"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_gravity="top|start" />
+                    <LinearLayout
+                        android:id="@+id/appleMirrorResolutionOptions"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal"
+                        android:padding="4dp">
+                    <TextView
                         android:id="@+id/btnAppleMirror720"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:text="720p" />
-                    <com.google.android.material.button.MaterialButton
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="720p"
+                        android:textSize="12sp" />
+                    <TextView
                         android:id="@+id/btnAppleMirror1080"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:text="1080p" />
-                    <com.google.android.material.button.MaterialButton
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="1080p"
+                        android:textSize="12sp" />
+                    <TextView
                         android:id="@+id/btnAppleMirror1440"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:text="1440p" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnAppleMirrorNative"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:text="@string/remote_native_quality" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="1440p"
+                        android:textSize="12sp" />
+                    </LinearLayout>
+                </FrameLayout>
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -165,36 +181,59 @@
                     android:text="FPS"
                     android:textColor="@color/remote_text_secondary"
                     android:textStyle="bold" />
-                <com.google.android.material.button.MaterialButtonToggleGroup
+                <FrameLayout
                     android:id="@+id/appleMirrorFpsGroup"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:layout_marginTop="8dp"
-                    app:checkedButton="@id/btnAppleMirror60Fps"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-                    <com.google.android.material.button.MaterialButton
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <View
+                        android:id="@+id/appleMirrorFpsIndicator"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_gravity="top|start" />
+                    <LinearLayout
+                        android:id="@+id/appleMirrorFpsOptions"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal"
+                        android:padding="4dp">
+                    <TextView
                         android:id="@+id/btnAppleMirror30Fps"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:text="30 FPS" />
-                    <com.google.android.material.button.MaterialButton
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="30 FPS"
+                        android:textSize="12sp" />
+                    <TextView
                         android:id="@+id/btnAppleMirror60Fps"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:text="60 FPS" />
-                    <com.google.android.material.button.MaterialButton
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="60 FPS"
+                        android:textSize="12sp" />
+                    <TextView
                         android:id="@+id/btnAppleMirrorMaxFps"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:text="@string/remote_max_fps" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="@string/remote_max_fps"
+                        android:textSize="12sp" />
+                    </LinearLayout>
+                </FrameLayout>
                 <TextView
                     android:id="@+id/tvAppleMirrorStatus"
                     android:layout_width="match_parent"

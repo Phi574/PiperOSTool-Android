@@ -2,6 +2,7 @@ package com.piperostool.privileged.adb
 
 import android.content.Context
 import android.os.Build
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import io.github.muntashirakon.adb.android.AdbMdns
 import io.github.muntashirakon.adb.android.AndroidUtils
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,7 @@ object PiperAdbBootstrap {
                 require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     "Wireless debugging requires Android 11 or newer"
                 }
+                enableConscryptKeyExporter()
                 val manager = PiperAdbConnectionManager.getInstance(context)
                 manager.isConnected || manager.autoConnect(context.applicationContext, timeoutMs)
             }
@@ -28,6 +30,7 @@ object PiperAdbBootstrap {
                 require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     "Wireless debugging requires Android 11 or newer"
                 }
+                enableConscryptKeyExporter()
                 val port = AtomicInteger(-1)
                 val latch = CountDownLatch(1)
                 val mdns = AdbMdns(
@@ -53,6 +56,7 @@ object PiperAdbBootstrap {
         withContext(Dispatchers.IO) {
             runCatching {
                 require(code.matches(Regex("\\d{6}"))) { "Pairing code must contain 6 digits" }
+                enableConscryptKeyExporter()
                 val manager = PiperAdbConnectionManager.getInstance(context)
                 val paired = manager.pair(AndroidUtils.getHostIpAddress(context), port, code)
                 check(paired) { "Android rejected the pairing code" }
@@ -60,4 +64,21 @@ object PiperAdbBootstrap {
                 paired
             }
         }
+
+    fun userFacingError(error: Throwable, fallback: String): String {
+        val messages = generateSequence(error) { it.cause }.mapNotNull { it.message }.toList()
+        val isConscryptExporterError = generateSequence(error) { it.cause }.any {
+            it is NoSuchMethodException && it.message.orEmpty().contains("exportKeyingMaterial", ignoreCase = true)
+        } || messages.any {
+            it.contains("Conscrypt.exportKeyingMaterial", ignoreCase = true) ||
+                it.contains("NoSuchMethodException", ignoreCase = true) && it.contains("Conscrypt", ignoreCase = true)
+        }
+        return if (isConscryptExporterError) fallback else error.message?.takeIf(String::isNotBlank) ?: fallback
+    }
+
+    private fun enableConscryptKeyExporter() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            HiddenApiBypass.addHiddenApiExemptions("Lcom/android/org/conscrypt/Conscrypt;")
+        }
+    }
 }

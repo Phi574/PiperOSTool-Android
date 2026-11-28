@@ -3,11 +3,15 @@ package com.piperostool
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.fragment.app.Fragment
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.card.MaterialCardView
@@ -18,6 +22,7 @@ class BetaFragment : Fragment() {
     private var gamesTab: TextView? = null
     private var utilityTab: TextView? = null
     private var pageCallback: ViewPager2.OnPageChangeCallback? = null
+    private var tabIndicatorInitialized = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -62,6 +67,7 @@ class BetaFragment : Fragment() {
         appsTab = null
         gamesTab = null
         utilityTab = null
+        tabIndicatorInitialized = false
         super.onDestroyView()
     }
 
@@ -69,31 +75,69 @@ class BetaFragment : Fragment() {
         val context = context ?: return
         val density = resources.displayMetrics.density
         val surface = PiperModernUi.surfaceColor(context)
-        val border = PiperModernUi.borderColor(context)
         val accent = PiperModernUi.accentColor(context)
         val secondary = PiperModernUi.secondaryTextColor(context)
-        val onAccent = PiperModernUi.onAccentColor(context)
-
-        view?.findViewById<View>(R.id.betaTabBar)?.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 18f * density
-            setColor(surface)
-            setStroke(density.toInt().coerceAtLeast(1), border)
-        }
-        listOf(appsTab, gamesTab, utilityTab).forEachIndexed { index, tab ->
-            tab ?: return@forEachIndexed
+        val root = view ?: return
+        val bar = root.findViewById<FrameLayout>(R.id.betaTabBar)
+        val options = root.findViewById<LinearLayout>(R.id.betaTabOptions)
+        val indicator = root.findViewById<View>(R.id.betaTabIndicator)
+        val tabs = listOfNotNull(appsTab, gamesTab, utilityTab)
+        val selectedTab = tabs.getOrNull(position) ?: return
+        bar.background = segmentDrawable(
+            ColorUtils.blendARGB(surface, accent, 0.045f),
+            ColorUtils.setAlphaComponent(accent, 34),
+            18f * density,
+            density.toInt().coerceAtLeast(1)
+        )
+        indicator.background = segmentDrawable(
+            surface,
+            ColorUtils.setAlphaComponent(accent, 45),
+            14f * density,
+            density.toInt().coerceAtLeast(1)
+        )
+        tabs.forEachIndexed { index, tab ->
             val selected = index == position
-            tab.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 14f * density
-                setColor(if (selected) accent else surface)
-                setStroke(density.toInt().coerceAtLeast(1), if (selected) accent else border)
-            }
-            tab.setTextColor(if (selected) onAccent else secondary)
+            tab.background = null
+            tab.setTextColor(if (selected) accent else secondary)
             tab.isSelected = selected
             tab.isActivated = selected
         }
+
+        bar.post {
+            if (!isAdded || options.width <= 0 || selectedTab.width <= 0) return@post
+            val rowWidth = selectedTab.width
+            val rowHeight = selectedTab.height
+            val inset = (3f * density).toInt().coerceAtLeast(1)
+            if (rowWidth <= inset * 2 || rowHeight <= inset * 2) return@post
+            indicator.layoutParams = (indicator.layoutParams as FrameLayout.LayoutParams).apply {
+                width = rowWidth - inset * 2
+                height = rowHeight - inset * 2
+                gravity = Gravity.TOP or Gravity.START
+                leftMargin = options.paddingLeft + inset
+                topMargin = options.paddingTop + inset
+            }
+            val targetX = (selectedTab.left - options.paddingLeft).toFloat()
+            if (tabIndicatorInitialized) {
+                indicator.animate().cancel()
+                indicator.animate()
+                    .translationX(targetX)
+                    .setDuration(260L)
+                    .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                    .start()
+            } else {
+                indicator.translationX = targetX
+                tabIndicatorInitialized = true
+            }
+        }
     }
+
+    private fun segmentDrawable(fill: Int, stroke: Int, radiusPx: Float, strokePx: Int) =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fill)
+            cornerRadius = radiusPx
+            setStroke(strokePx, stroke)
+        }
 
 
     private inner class BetaContentAdapter :

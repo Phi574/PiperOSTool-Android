@@ -28,6 +28,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -322,14 +323,42 @@ class ApkEditorActivity : AppCompatActivity() {
             .putExtra(ApkBackupService.EXTRA_WORKSPACE_ROOT, currentWorkspace.root.absolutePath)
             .putExtra(ApkBackupService.EXTRA_DESTINATION_URI, uri.toString())
             .putStringArrayListExtra(ApkBackupService.EXTRA_PATHS, ArrayList(paths))
-        ContextCompat.startForegroundService(this, service)
-        pendingBackupPaths = emptyList()
-        leaveSelectionMode()
-        Toast.makeText(
-            this,
-            "Backup đang chạy nền. Bạn có thể tắt màn hình hoặc rời ứng dụng.",
-            Toast.LENGTH_LONG
-        ).show()
+        try {
+            ContextCompat.startForegroundService(this, service)
+            pendingBackupPaths = emptyList()
+            leaveSelectionMode()
+            Toast.makeText(
+                this,
+                "Backup đang chạy nền. Bạn có thể tắt màn hình hoặc rời ứng dụng.",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (_: Exception) {
+            // Some ROMs reject a dataSync foreground service when returning from
+            // the system folder picker. Keep the editor alive and finish the
+            // user-requested backup in the foreground instead of crashing.
+            pendingBackupPaths = emptyList()
+            leaveSelectionMode()
+            runBusy("Đang sao lưu trong ứng dụng") {
+                progressPercent.text = "…"
+                val result = ApkBackupEngine(this@ApkEditorActivity, currentWorkspace, DocumentFile.fromTreeUri(this@ApkEditorActivity, uri)
+                    ?: error("Không mở được thư mục đã chọn")).export(paths) { progress ->
+                    runOnUiThread {
+                        progressBar.isIndeterminate = false
+                        progressBar.max = 100
+                        progressBar.progress = progress.percent
+                        progressPercent.text = "${progress.percent}%"
+                        progressDetail.text = "${progress.completedFiles}/${progress.totalFiles} • ${progress.currentPath}"
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        this@ApkEditorActivity,
+                        "Đã sao lưu ${result.fileCount} tệp trong ứng dụng",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
     }
 
     private fun openEntry(entry: ApkWorkspaceEntry) {

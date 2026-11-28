@@ -25,7 +25,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.switchmaterial.SwitchMaterial
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
@@ -57,9 +56,10 @@ class FakeMapActivity : AppCompatActivity() {
     private lateinit var statusView: TextView
     private lateinit var selectionHint: TextView
     private lateinit var routeInfo: TextView
-    private lateinit var modeGroup: MaterialButtonToggleGroup
-    private lateinit var pointGroup: MaterialButtonToggleGroup
-    private lateinit var travelGroup: MaterialButtonToggleGroup
+    private lateinit var modeSelector: PiperSegmentedSelector
+    private lateinit var pointGroup: View
+    private lateinit var pointSelector: PiperSegmentedSelector
+    private lateinit var travelSelector: PiperSegmentedSelector
     private lateinit var travelScroll: View
     private lateinit var speedLabel: TextView
     private lateinit var speedSeek: SeekBar
@@ -161,6 +161,9 @@ class FakeMapActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         map.onResume()
+        if (::modeSelector.isInitialized) modeSelector.refresh(animate = false)
+        if (::pointSelector.isInitialized) pointSelector.refresh(animate = false)
+        if (::travelSelector.isInitialized) travelSelector.refresh(animate = false)
         renderServiceState()
     }
 
@@ -190,9 +193,7 @@ class FakeMapActivity : AppCompatActivity() {
         statusView = findViewById(R.id.fakeMapStatus)
         selectionHint = findViewById(R.id.fakeMapSelectionHint)
         routeInfo = findViewById(R.id.fakeMapRouteInfo)
-        modeGroup = findViewById(R.id.fakeMapModeGroup)
         pointGroup = findViewById(R.id.fakeMapPointGroup)
-        travelGroup = findViewById(R.id.fakeMapTravelGroup)
         travelScroll = findViewById(R.id.fakeMapTravelScroll)
         speedLabel = findViewById(R.id.fakeMapSpeedLabel)
         speedSeek = findViewById(R.id.fakeMapSpeed)
@@ -258,8 +259,14 @@ class FakeMapActivity : AppCompatActivity() {
             withLocationPermission(::useCurrentLocation)
         }
 
-        modeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
+        modeSelector = PiperSegmentedSelector.bind(
+            root = root,
+            selectorId = R.id.fakeMapModeGroup,
+            optionsId = R.id.fakeMapModeOptions,
+            indicatorId = R.id.fakeMapModeIndicator,
+            itemIds = listOf(R.id.btnModeFixed, R.id.btnModeRoute),
+            initialSelection = R.id.btnModeFixed
+        ) { checkedId ->
             scenarioMode = if (checkedId == R.id.btnModeRoute) {
                 MockScenarioMode.ROUTE
             } else {
@@ -272,8 +279,14 @@ class FakeMapActivity : AppCompatActivity() {
             }
             renderMode()
         }
-        pointGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
+        pointSelector = PiperSegmentedSelector.bind(
+            root = root,
+            selectorId = R.id.fakeMapPointGroup,
+            optionsId = R.id.fakeMapPointOptions,
+            indicatorId = R.id.fakeMapPointIndicator,
+            itemIds = listOf(R.id.btnPickStart, R.id.btnPickEnd, R.id.btnPickWaypoint),
+            initialSelection = R.id.btnPickStart
+        ) { checkedId ->
             selectionTarget = when (checkedId) {
                 R.id.btnPickEnd -> SelectionTarget.END
                 R.id.btnPickWaypoint -> SelectionTarget.WAYPOINT
@@ -281,8 +294,19 @@ class FakeMapActivity : AppCompatActivity() {
             }
             renderSelectionHint()
         }
-        travelGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
+        travelSelector = PiperSegmentedSelector.bind(
+            root = root,
+            selectorId = R.id.fakeMapTravelGroup,
+            optionsId = R.id.fakeMapTravelOptions,
+            indicatorId = R.id.fakeMapTravelIndicator,
+            itemIds = listOf(
+                R.id.btnTravelWalk,
+                R.id.btnTravelMotorbike,
+                R.id.btnTravelCar,
+                R.id.btnTravelPlane
+            ),
+            initialSelection = R.id.btnTravelMotorbike
+        ) { checkedId ->
             travelMode = when (checkedId) {
                 R.id.btnTravelWalk -> MockTravelMode.WALK
                 R.id.btnTravelCar -> MockTravelMode.CAR
@@ -341,13 +365,13 @@ class FakeMapActivity : AppCompatActivity() {
         routeLoop.isChecked = saved.loop
         if (saved.mode == MockScenarioMode.FIXED) {
             fixedPoint = saved.points.firstOrNull()
-            modeGroup.check(R.id.btnModeFixed)
+            modeSelector.select(R.id.btnModeFixed, animate = false)
         } else {
             routePoints = saved.points
             routeStart = saved.points.firstOrNull()
             routeEnd = saved.points.lastOrNull()
-            modeGroup.check(R.id.btnModeRoute)
-            travelGroup.check(travelButtonId(saved.travelMode))
+            modeSelector.select(R.id.btnModeRoute, animate = false)
+            travelSelector.select(travelButtonId(saved.travelMode), animate = false)
         }
         configureSpeed(saved.speedKmh)
         redrawMap()
@@ -377,31 +401,8 @@ class FakeMapActivity : AppCompatActivity() {
             SelectionTarget.END -> R.id.btnPickEnd
             SelectionTarget.WAYPOINT -> R.id.btnPickWaypoint
         }
-        if (selectedButtonId != View.NO_ID && pointGroup.checkedButtonId != selectedButtonId) {
-            pointGroup.check(selectedButtonId)
-        }
-        val checkedColor = PiperModernUi.accentColor(this)
-        val normalColor = PiperModernUi.surfaceColor(this)
-        val checkedText = PiperModernUi.onAccentColor(this)
-        val normalText = PiperModernUi.textColor(this)
-        val borderColor = PiperModernUi.borderColor(this)
-        // Keep selection styling state-based. Assigning isChecked to each child here
-        // fights MaterialButtonToggleGroup's single-selection bookkeeping on rapid taps.
-        listOf(R.id.btnPickStart, R.id.btnPickEnd, R.id.btnPickWaypoint).forEach { id ->
-            val button = findViewById<MaterialButton>(id)
-            button.isCheckable = true
-            button.backgroundTintList = android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(checkedColor, normalColor)
-            )
-            button.strokeColor = android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(checkedColor, borderColor)
-            )
-            button.setTextColor(android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(checkedText, normalText)
-            ))
+        if (selectedButtonId != View.NO_ID) {
+            pointSelector.select(selectedButtonId, animate = false)
         }
         selectionHint.setText(
             when (selectionTarget) {
@@ -427,7 +428,7 @@ class FakeMapActivity : AppCompatActivity() {
                 routePoints = emptyList()
                 routeWaypoints.clear()
                 selectionTarget = SelectionTarget.END
-                pointGroup.check(R.id.btnPickEnd)
+                pointSelector.select(R.id.btnPickEnd)
             }
             SelectionTarget.END -> {
                 routeEnd = point

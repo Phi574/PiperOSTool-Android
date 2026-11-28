@@ -1,6 +1,7 @@
 package com.piperostool
 
 import android.app.Activity
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
@@ -34,6 +35,32 @@ object PiperUiPreferences {
     private const val PREFS = "PiperPrefs"
     private const val KEY_COLOR_MODE = "ui_color_mode"
     private const val KEY_LANGUAGE = "app_language"
+    private const val KEY_ACCENT = "ui_accent_color"
+
+    data class AccentOption(val key: String, val labelRes: Int, val color: Int)
+
+    fun accentOptions(): List<AccentOption> = listOf(
+        AccentOption("blue", R.string.settings_accent_blue, Color.rgb(49, 91, 232)),
+        AccentOption("red", R.string.settings_accent_red, Color.rgb(222, 77, 77)),
+        AccentOption("orange", R.string.settings_accent_orange, Color.rgb(239, 131, 41)),
+        AccentOption("pink", R.string.settings_accent_pink, Color.rgb(213, 76, 151)),
+        AccentOption("green", R.string.settings_accent_green, Color.rgb(87, 190, 104)),
+        AccentOption("teal", R.string.settings_accent_teal, Color.rgb(78, 174, 160)),
+        AccentOption("purple", R.string.settings_accent_purple, Color.rgb(128, 87, 232))
+    )
+
+    fun accentKey(context: Context): String =
+        prefs(context).getString(KEY_ACCENT, "blue")
+            ?.takeIf { key -> accentOptions().any { it.key == key } } ?: "blue"
+
+    fun accentColor(context: Context): Int =
+        accentOptions().first { it.key == accentKey(context) }.color
+
+    fun setAccentColor(context: Context, key: String) {
+        if (accentOptions().any { it.key == key }) {
+            prefs(context).edit().putString(KEY_ACCENT, key).apply()
+        }
+    }
 
     fun initialize(context: Context) {
         // Remove the obsolete style selection from existing installations.
@@ -63,7 +90,13 @@ object PiperUiPreferences {
 
     fun setColorMode(context: Context, value: PiperColorMode) {
         prefs(context).edit().putString(KEY_COLOR_MODE, value.key).apply()
-        applyColorMode(context)
+    }
+
+    fun isDark(context: Context, mode: PiperColorMode = colorMode(context)): Boolean = when (mode) {
+        PiperColorMode.SYSTEM -> context.resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        PiperColorMode.LIGHT -> false
+        PiperColorMode.DARK -> true
     }
 
     fun setLanguage(context: Context, language: String) {
@@ -107,6 +140,89 @@ object PiperModernUi {
         val onAccent: Int
     )
 
+    private var accentPreview: Int? = null
+    private var accentAnimator: ValueAnimator? = null
+    private var themePreviewFraction: Float? = null
+    private var themeAnimator: ValueAnimator? = null
+
+    fun isDark(context: Context): Boolean = themeFraction(context) >= 0.5f
+
+    fun animateColorMode(activity: Activity, mode: PiperColorMode, onFrame: () -> Unit) {
+        val from = themePreviewFraction ?: if (PiperUiPreferences.isDark(activity)) 1f else 0f
+        val target = if (PiperUiPreferences.isDark(activity, mode)) 1f else 0f
+        themeAnimator?.let { previous ->
+            themeAnimator = null
+            previous.cancel()
+        }
+        PiperUiPreferences.setColorMode(activity, mode)
+        if (from == target) {
+            themePreviewFraction = null
+            refresh(activity)
+            onFrame()
+            return
+        }
+        val animator = ValueAnimator.ofFloat(from, target).apply {
+            duration = 420L
+            addUpdateListener { running ->
+                themePreviewFraction = running.animatedValue as Float
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    refresh(activity)
+                    onFrame()
+                }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (themeAnimator !== animation) return
+                    themePreviewFraction = null
+                    themeAnimator = null
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        refresh(activity)
+                        onFrame()
+                    }
+                }
+            })
+        }
+        themeAnimator = animator
+        animator.start()
+    }
+
+    fun animateAccentTo(
+        activity: Activity,
+        key: String,
+        targetColor: Int,
+        onFrame: (Int) -> Unit
+    ) {
+        val fromColor = accentPreview ?: PiperUiPreferences.accentColor(activity)
+        accentAnimator?.let { previous ->
+            accentAnimator = null
+            previous.cancel()
+        }
+        val animator = ValueAnimator.ofArgb(fromColor, targetColor).apply {
+            duration = 300L
+            addUpdateListener { running ->
+                accentPreview = running.animatedValue as Int
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    refresh(activity)
+                    onFrame(accentPreview ?: targetColor)
+                }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (accentAnimator !== animation) return
+                    PiperUiPreferences.setAccentColor(activity, key)
+                    accentPreview = null
+                    accentAnimator = null
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        refresh(activity)
+                        onFrame(targetColor)
+                    }
+                }
+            })
+        }
+        accentAnimator = animator
+        animator.start()
+    }
+
     fun watch(activity: Activity) {
         val root = activity.window.decorView
         if (root.getTag(R.id.piper_modern_ui_watcher) != true) {
@@ -122,11 +238,13 @@ object PiperModernUi {
 
     fun refresh(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
-        val dark = isDark(activity)
-        applyWindow(activity.window, dark)
-        installAmbientBackground(activity, dark)
+        val colors = palette(activity)
+        val darkFraction = themeFraction(activity)
+        applyWindow(activity.window, colors, darkFraction >= 0.5f)
+        installAmbientBackground(activity, darkFraction)
         val root = activity.window.decorView
         applyTree(root) { view -> palette(view.context) }
+        (activity as? HomeActivity)?.refreshThemeDependentChrome()
     }
 
     fun apply(root: View) {
@@ -136,8 +254,7 @@ object PiperModernUi {
         applyTree(root) { view -> palette(view.context) }
     }
 
-    private fun applyWindow(window: Window, dark: Boolean) {
-        val palette = if (dark) darkPalette else lightPalette
+    private fun applyWindow(window: Window, palette: Palette, dark: Boolean) {
         window.statusBarColor = palette.background
         window.navigationBarColor = palette.surface
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -177,6 +294,18 @@ object PiperModernUi {
 
         if (name == "modernAuthOverlay") {
             view.setBackgroundColor(Color.TRANSPARENT)
+            return
+        }
+
+        if (name in ACCENT_ICON_CONTAINERS) {
+            view.backgroundTintList = null
+            view.background = rounded(
+                ColorUtils.blendARGB(palette.surface, palette.accent, 0.12f),
+                ColorUtils.blendARGB(palette.border, palette.accent, 0.24f),
+                16f,
+                view
+            )
+            view.elevation = 0f
             return
         }
 
@@ -234,10 +363,16 @@ object PiperModernUi {
                         ColorUtils.setAlphaComponent(cardColor, if (isDark(view.context)) 218 else 226)
                     } else cardColor
                 )
-                view.strokeColor = palette.border
-                view.strokeWidth = view.resources.displayMetrics.density.toInt().coerceAtLeast(1)
+                val accentOutline = name in ACCENT_GLOW_BUTTONS
+                view.strokeColor = if (accentOutline) {
+                    ColorUtils.setAlphaComponent(palette.accent, 150)
+                } else palette.border
+                view.strokeWidth = if (accentOutline) {
+                    (1.5f * view.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                } else view.resources.displayMetrics.density.toInt().coerceAtLeast(1)
                 view.radius = 18f * view.resources.displayMetrics.density
-                view.cardElevation = 0f
+                view.cardElevation = if (accentOutline) 1.5f * view.resources.displayMetrics.density else 0f
+                if (accentOutline) applyAccentShadow(view, palette)
             }
             is MaterialButton -> {
                 view.isAllCaps = false
@@ -265,11 +400,21 @@ object PiperModernUi {
                         if (primary) palette.accent else palette.border
                     )
                 }
-                view.strokeWidth = view.resources.displayMetrics.density.toInt().coerceAtLeast(1)
+                val accentOutline = name in ACCENT_GLOW_BUTTONS
+                view.strokeWidth = if (accentOutline) {
+                    (1.5f * view.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                } else view.resources.displayMetrics.density.toInt().coerceAtLeast(1)
                 view.cornerRadius = (14f * view.resources.displayMetrics.density).toInt()
                 view.iconTint = android.content.res.ColorStateList.valueOf(
                     if (primary) palette.onAccent else palette.secondaryText
                 )
+                if (accentOutline) {
+                    view.strokeColor = android.content.res.ColorStateList.valueOf(
+                        ColorUtils.setAlphaComponent(palette.accent, 150)
+                    )
+                    view.elevation = 1.5f * view.resources.displayMetrics.density
+                    applyAccentShadow(view, palette)
+                }
             }
             is TextInputLayout -> {
                 view.boxBackgroundColor = palette.surface
@@ -297,6 +442,12 @@ object PiperModernUi {
                 } else {
                     rounded(palette.surface, palette.border, 14f, view)
                 }
+            }
+            is android.widget.ProgressBar -> {
+                val tint = android.content.res.ColorStateList.valueOf(palette.accent)
+                view.progressTintList = tint
+                view.indeterminateTintList = tint
+                if (view is android.widget.AbsSeekBar) view.thumbTintList = tint
             }
             is Button -> {
                 view.backgroundTintList = null
@@ -345,11 +496,22 @@ object PiperModernUi {
             }
             is ImageView -> {
                 val parentName = (view.parent as? View)?.let(::resourceName).orEmpty()
+                val configuredRemoteAccent = runCatching {
+                    view.context.getColor(R.color.remote_accent)
+                }.getOrNull()
+                if (configuredRemoteAccent != null &&
+                    view.imageTintList?.defaultColor == configuredRemoteAccent
+                ) {
+                    view.imageTintList = android.content.res.ColorStateList.valueOf(palette.accent)
+                    return
+                }
                 if (name in setOf("mediaArtwork", "browserStartLogo")) {
                     view.imageTintList = null
                     return
                 }
                 when {
+                    name in ACCENT_ROW_ICONS ->
+                        view.imageTintList = android.content.res.ColorStateList.valueOf(palette.accent)
                     name == "updateRefreshIcon" ->
                         view.imageTintList = android.content.res.ColorStateList.valueOf(palette.secondaryText)
                     name == "betaTitleIcon" || parentName.endsWith("FeatureStatus", ignoreCase = true) ||
@@ -393,12 +555,26 @@ object PiperModernUi {
             return
         }
         val current = view.currentTextColor
+        val configuredRemoteAccent = runCatching {
+            view.context.getColor(R.color.remote_accent)
+        }.getOrNull()
+        if (configuredRemoteAccent != null && current == configuredRemoteAccent) {
+            view.setTextColor(palette.accent)
+            return
+        }
         val alpha = Color.alpha(current)
         if (alpha < 90) return
         val isHeading = view.textSize / view.resources.displayMetrics.scaledDensity >= 16f ||
             view.typeface?.style == Typeface.BOLD
         view.setTextColor(if (isHeading) palette.text else palette.secondaryText)
         view.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(palette.secondaryText)
+    }
+
+    private fun applyAccentShadow(view: View, palette: Palette) {
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            view.outlineAmbientShadowColor = ColorUtils.setAlphaComponent(palette.accent, 36)
+            view.outlineSpotShadowColor = ColorUtils.setAlphaComponent(palette.accent, 62)
+        }
     }
 
     private fun preserveChildren(view: View): Boolean {
@@ -413,6 +589,47 @@ object PiperModernUi {
             name.contains("player", true) ||
             name.contains("progress", true)
 
+    private val ACCENT_ICON_CONTAINERS = setOf(
+        "homeWindowProfileIconContainer",
+        "homeWindowSecurityIconContainer",
+        "homeWindowSupportIconContainer",
+        "homeWindowWhatsNewIconContainer",
+        "securityActionIconContainer",
+        "sessionDeviceIconContainer",
+        "infoSectionIconContainer",
+        "twoFactorIntroIconContainer",
+        "homeScreenIconContainer",
+        "mediaTitleIconContainer",
+        "remoteAppleIconContainer",
+        "remoteShareLanIconContainer",
+        "remoteShareQrIconContainer",
+        "remoteShareCodeIconContainer",
+        "remoteShareUsbIconContainer"
+    )
+
+    private val ACCENT_ROW_ICONS = setOf(
+        "iconHomeWindowProfile",
+        "iconHomeWindowSecurity",
+        "iconHomeWindowSupport",
+        "iconHomeWindowWhatsNew",
+        "securityActionIcon",
+        "ivTwoFactorIntroIcon",
+        "homeScreenIcon",
+        "mediaTitleIcon",
+        "remoteShareLanIcon",
+        "remoteShareQrIcon",
+        "remoteShareCodeIcon",
+        "remoteShareUsbIcon"
+    )
+
+    private val ACCENT_GLOW_BUTTONS = setOf(
+        "btnRefreshInfoHealth",
+        "btnCopyAllInfo",
+        "btnOpenApkEditor",
+        "btnSortApps",
+        "btnHomeWindowLogout"
+    )
+
     private fun isPageRoot(name: String): Boolean = name in setOf(
         "homeRoot", "fragmentHomeRoot", "updateRoot", "lockRoot", "loginRoot", "signupRoot", "forgotRoot", "welcomeRoot", "permissionRoot",
         "browserRoot", "mediaRoot", "mediaGalleryRoot", "fileManagerRoot", "filePreviewRoot",
@@ -422,21 +639,21 @@ object PiperModernUi {
 
     private fun isSettingsRow(name: String): Boolean = name in setOf(
         "layoutDeviceAdmin", "layoutFingerprint", "layoutPasswordToggle", "btnChangeLock",
-        "btnPermissions", "layoutColorMode", "layoutLanguage", "layoutFont",
+        "btnPermissions", "layoutLanguage", "layoutFont",
         "layoutChangeBackground", "layoutResetBackground", "homeWindowProfile", "homeWindowSecurity",
         "homeWindowSupport"
     )
 
-    private fun installAmbientBackground(activity: Activity, dark: Boolean) {
+    private fun installAmbientBackground(activity: Activity, darkFraction: Float) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         val existing = content.findViewWithTag<PiperAmbientBackgroundView>(AMBIENT_TAG)
         if (existing != null) {
-            existing.darkMode = dark
+            existing.darkProgress = darkFraction
             return
         }
         val ambient = PiperAmbientBackgroundView(activity).apply {
             tag = AMBIENT_TAG
-            darkMode = dark
+            darkProgress = darkFraction
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         content.addView(
@@ -464,6 +681,7 @@ object PiperModernUi {
 
     private fun isNavigationItem(name: String): Boolean = name in setOf(
         "navHome", "navBeta", "navApps", "navSettings", "navDevices", "betaTabBar", "betaTabApps", "betaTabGames",
+        "betaTabUtility", "homeTabBar", "homeTabApps", "homeTabGames", "homeTabUtility",
         "iconHome", "iconNews", "iconApps", "iconSettings", "iconDevices",
         "txtHome", "txtNews", "txtApps", "txtSettings", "txtDevices"
     )
@@ -480,14 +698,25 @@ object PiperModernUi {
         if (view.id == View.NO_ID) "" else view.resources.getResourceEntryName(view.id)
     }.getOrDefault("")
 
-    private fun palette(context: Context): Palette = if (isDark(context)) darkPalette else lightPalette
+    private fun palette(context: Context): Palette {
+        val fraction = themeFraction(context)
+        val base = Palette(
+            background = ColorUtils.blendARGB(lightPalette.background, darkPalette.background, fraction),
+            surface = ColorUtils.blendARGB(lightPalette.surface, darkPalette.surface, fraction),
+            text = ColorUtils.blendARGB(lightPalette.text, darkPalette.text, fraction),
+            secondaryText = ColorUtils.blendARGB(lightPalette.secondaryText, darkPalette.secondaryText, fraction),
+            border = ColorUtils.blendARGB(lightPalette.border, darkPalette.border, fraction),
+            accent = ColorUtils.blendARGB(lightPalette.accent, darkPalette.accent, fraction),
+            onAccent = ColorUtils.blendARGB(lightPalette.onAccent, darkPalette.onAccent, fraction)
+        )
+        val accent = accentPreview ?: PiperUiPreferences.accentColor(context)
+        val onAccent = if (ColorUtils.calculateContrast(Color.WHITE, accent) >=
+            ColorUtils.calculateContrast(Color.BLACK, accent)) Color.WHITE else Color.BLACK
+        return base.copy(accent = accent, onAccent = onAccent)
+    }
 
-    // AppCompat resolves both the global preference and any Activity-local override
-    // into the effective configuration. Reading that result keeps every custom
-    // surface in sync with the resources actually shown on screen.
-    private fun isDark(context: Context): Boolean =
-        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
+    private fun themeFraction(context: Context): Float =
+        themePreviewFraction ?: if (PiperUiPreferences.isDark(context)) 1f else 0f
 
     private val lightPalette = Palette(
         background = Color.rgb(249, 251, 252),

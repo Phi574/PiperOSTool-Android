@@ -6,15 +6,20 @@ import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.core.widget.NestedScrollView
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.card.MaterialCardView
 
 class homeFragment : Fragment() {
     private var appTab: TextView? = null
     private var gameTab: TextView? = null
     private var utilityTab: TextView? = null
+    private var tabIndicatorInitialized = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -61,6 +66,7 @@ class homeFragment : Fragment() {
         appTab = null
         gameTab = null
         utilityTab = null
+        tabIndicatorInitialized = false
         super.onDestroyView()
     }
 
@@ -71,9 +77,13 @@ class homeFragment : Fragment() {
         utilityIds.forEach { root.findViewById<View>(it).visibility = if (category == 2) View.VISIBLE else View.GONE }
 
         val heading = root.findViewById<TextView>(R.id.homeToolsHeading)
+        val headingRow = root.findViewById<View>(R.id.homeToolsHeadingRow)
         val gameNotice = root.findViewById<MaterialCardView>(R.id.homeGamesNoticeCard)
-        heading.visibility = if (category == 1) View.GONE else View.VISIBLE
+        headingRow.visibility = if (category == 1) View.GONE else View.VISIBLE
         heading.setText(if (category == 2) R.string.home_utilities_heading else R.string.home_tools_heading)
+        root.findViewById<View>(R.id.homeSectionAccentBar).background = accentBarDrawable(
+            PiperModernUi.accentColor(root.context), root.resources.displayMetrics.density
+        )
         gameNotice.visibility = if (category == 1) View.VISIBLE else View.GONE
         root.findViewById<NestedScrollView>(R.id.homeContentScroll).scrollTo(0, 0)
         updateTabStyles(category)
@@ -84,30 +94,68 @@ class homeFragment : Fragment() {
         val context = context ?: return
         val density = resources.displayMetrics.density
         val surface = PiperModernUi.surfaceColor(context)
-        val border = PiperModernUi.borderColor(context)
         val accent = PiperModernUi.accentColor(context)
         val secondary = PiperModernUi.secondaryTextColor(context)
-        val onAccent = PiperModernUi.onAccentColor(context)
-        view?.findViewById<View>(R.id.homeTabBar)?.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 18f * density
-            setColor(surface)
-            setStroke(density.toInt().coerceAtLeast(1), border)
-        }
-        listOf(appTab, gameTab, utilityTab).forEachIndexed { index, tab ->
-            tab ?: return@forEachIndexed
+        val root = view ?: return
+        val bar = root.findViewById<FrameLayout>(R.id.homeTabBar)
+        val options = root.findViewById<LinearLayout>(R.id.homeTabOptions)
+        val indicator = root.findViewById<View>(R.id.homeTabIndicator)
+        val tabs = listOfNotNull(appTab, gameTab, utilityTab)
+        val selectedTab = tabs.getOrNull(position) ?: return
+        bar.background = segmentDrawable(
+            ColorUtils.blendARGB(surface, accent, 0.045f),
+            ColorUtils.setAlphaComponent(accent, 34),
+            18f * density,
+            density.toInt().coerceAtLeast(1)
+        )
+        indicator.background = segmentDrawable(
+            surface,
+            ColorUtils.setAlphaComponent(accent, 45),
+            14f * density,
+            density.toInt().coerceAtLeast(1)
+        )
+        tabs.forEachIndexed { index, tab ->
             val selected = index == position
-            tab.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 14f * density
-                setColor(if (selected) accent else surface)
-                setStroke(density.toInt().coerceAtLeast(1), if (selected) accent else border)
-            }
-            tab.setTextColor(if (selected) onAccent else secondary)
+            tab.background = null
+            tab.setTextColor(if (selected) accent else secondary)
             tab.isSelected = selected
             tab.isActivated = selected
         }
+        bar.post {
+            if (!isAdded || options.width <= 0 || selectedTab.width <= 0) return@post
+            val rowWidth = selectedTab.width
+            val rowHeight = selectedTab.height
+            val inset = (3f * density).toInt().coerceAtLeast(1)
+            if (rowWidth <= inset * 2 || rowHeight <= inset * 2) return@post
+            indicator.layoutParams = (indicator.layoutParams as FrameLayout.LayoutParams).apply {
+                width = rowWidth - inset * 2
+                height = rowHeight - inset * 2
+                gravity = Gravity.TOP or Gravity.START
+                leftMargin = options.paddingLeft + inset
+                topMargin = options.paddingTop + inset
+            }
+            val targetX = (selectedTab.left - options.paddingLeft).toFloat()
+            if (tabIndicatorInitialized) {
+                indicator.animate().cancel()
+                indicator.animate()
+                    .translationX(targetX)
+                    .setDuration(260L)
+                    .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                    .start()
+            } else {
+                indicator.translationX = targetX
+                tabIndicatorInitialized = true
+            }
+        }
     }
+
+    private fun segmentDrawable(fill: Int, stroke: Int, radiusPx: Float, strokePx: Int) =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fill)
+            cornerRadius = radiusPx
+            setStroke(strokePx, stroke)
+        }
 
     private fun styleGamesNotice(root: View) {
         val context = root.context
@@ -121,5 +169,11 @@ class homeFragment : Fragment() {
             .setTextColor(PiperModernUi.textColor(context))
         root.findViewById<TextView>(R.id.homeGamesMessage)
             .setTextColor(PiperModernUi.secondaryTextColor(context))
+    }
+
+    private fun accentBarDrawable(color: Int, density: Float) = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        setColor(color)
+        cornerRadius = 2f * density
     }
 }

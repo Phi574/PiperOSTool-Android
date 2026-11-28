@@ -49,6 +49,7 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.graphics.ColorUtils
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -1326,7 +1327,7 @@ class PiperBrowserActivity : AppCompatActivity() {
         )
         content.addView(
             createMenuRow(
-                R.drawable.browser,
+                R.drawable.pc_web,
                 getString(R.string.desktop_site),
                 null,
                 desktopSwitch
@@ -1354,7 +1355,7 @@ class PiperBrowserActivity : AppCompatActivity() {
         )
         content.addView(
             createMenuRow(
-                R.drawable.ic_browser_add,
+                R.drawable.utility_web,
                 getString(R.string.browser_extensions),
                 resources.getQuantityString(
                     R.plurals.browser_extension_count,
@@ -1370,7 +1371,8 @@ class PiperBrowserActivity : AppCompatActivity() {
             createMenuRow(
                 R.drawable.browser,
                 getString(R.string.browser_user_agent),
-                selectedUserAgent().label
+                selectedUserAgent().label,
+                preserveIconTint = true
             ) {
                 popup.dismiss()
                 startActivity(Intent(this, BrowserUserAgentActivity::class.java))
@@ -1388,7 +1390,8 @@ class PiperBrowserActivity : AppCompatActivity() {
         content.addView(
             createMenuRow(
                 R.drawable.browser,
-                getString(R.string.about_piperos_browser)
+                getString(R.string.about_piperos_browser),
+                preserveIconTint = true
             ) {
                 popup.dismiss()
                 showAboutDialog()
@@ -1747,8 +1750,33 @@ class PiperBrowserActivity : AppCompatActivity() {
         title: String,
         subtitle: String? = null,
         trailingView: View? = null,
+        preserveIconTint: Boolean = false,
         onClick: () -> Unit
     ): View {
+        val accent = PiperModernUi.accentColor(this)
+        val paleAccent = ColorUtils.blendARGB(
+            PiperModernUi.surfaceColor(this),
+            accent,
+            if (PiperModernUi.isDark(this)) 0.24f else 0.12f
+        )
+        val iconContainer = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(paleAccent)
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), ColorUtils.setAlphaComponent(accent, 58))
+            }
+            setTag(R.id.piper_preserve_modern_colors, true)
+            addView(
+                ImageView(this@PiperBrowserActivity).apply {
+                    setImageResource(icon)
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    imageTintList = if (preserveIconTint) null else
+                        android.content.res.ColorStateList.valueOf(accent)
+                },
+                FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+            )
+        }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1763,19 +1791,8 @@ class PiperBrowserActivity : AppCompatActivity() {
             ).apply { bottomMargin = dp(8) }
 
             addView(
-                ImageView(this@PiperBrowserActivity).apply {
-                    setImageResource(icon)
-                    scaleType = ImageView.ScaleType.CENTER_INSIDE
-                    imageTintList =
-                        if (icon == R.drawable.browser) {
-                            null
-                        } else {
-                            android.content.res.ColorStateList.valueOf(
-                                PiperModernUi.accentColor(this@PiperBrowserActivity)
-                            )
-                        }
-                },
-                LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+                iconContainer,
+                LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                     marginEnd = dp(14)
                 }
             )

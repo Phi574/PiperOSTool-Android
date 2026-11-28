@@ -112,28 +112,33 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <com.google.android.material.card.MaterialCardView
+    <FrameLayout
         android:id="@+id/appsFilterSurface"
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="10dp"
-        android:background="@drawable/bg_settings_surface"
-        app:cardBackgroundColor="@android:color/transparent"
-        app:cardCornerRadius="22dp"
-        app:cardElevation="0dp"
-        app:strokeWidth="0dp">
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <View
+            android:id="@+id/appsFilterIndicator"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_gravity="top|start" />
+
         <LinearLayout
+            android:id="@+id/appsFilterOptions"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="horizontal"
             android:padding="3dp"
             android:weightSum="3">
-            <TextView android:id="@+id/tabUser" style="@style/AppsSegment" android:text="Người dùng" android:textColor="#7DFFB0" />
+            <TextView android:id="@+id/tabUser" style="@style/AppsSegment" android:text="Người dùng" />
             <TextView android:id="@+id/tabSystem" style="@style/AppsSegment" android:text="Hệ thống" />
             <TextView android:id="@+id/tabDisabled" style="@style/AppsSegment" android:text="Đã tắt" />
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+    </FrameLayout>
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/appsForceAccessSurface"

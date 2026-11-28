@@ -100,6 +100,14 @@
                 android:textColor="#B9C8DC"
                 android:textSize="14sp" />
             <TextView
+                android:id="@+id/updateSignatureInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:text="Chữ ký APK: đang kiểm tra…"
+                android:textColor="#B9C8DC"
+                android:textSize="12sp" />
+            <TextView
                 android:id="@+id/updatePublished"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

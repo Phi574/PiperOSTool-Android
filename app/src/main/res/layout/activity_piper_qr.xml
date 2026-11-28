@@ -49,29 +49,51 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <com.google.android.material.button.MaterialButtonToggleGroup
+    <FrameLayout
         android:id="@+id/piperQrTabGroup"
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:layout_marginTop="12dp"
-        app:checkedButton="@id/btnPiperQrCreateTab"
-        app:selectionRequired="true"
-        app:singleSelection="true">
-        <com.google.android.material.button.MaterialButton
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <View
+            android:id="@+id/piperQrTabIndicator"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_gravity="top|start" />
+
+        <LinearLayout
+            android:id="@+id/piperQrTabOptions"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+        <TextView
             android:id="@+id/btnPiperQrCreateTab"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="@string/qr_create_tab" />
-        <com.google.android.material.button.MaterialButton
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="@string/qr_create_tab"
+            android:textSize="14sp" />
+        <TextView
             android:id="@+id/btnPiperQrScanTab"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="@string/qr_scan_tab" />
-    </com.google.android.material.button.MaterialButtonToggleGroup>
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="@string/qr_scan_tab"
+            android:textSize="14sp" />
+        </LinearLayout>
+    </FrameLayout>
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/piperQrScroll"

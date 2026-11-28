@@ -111,10 +111,21 @@
     <string name="lock_connection_required">Cần kết nối mạng</string>
     <string name="lock_no_offline_data">Thiết bị chưa có dữ liệu mã khóa đã đồng bộ. Hãy kết nối mạng một lần để xác minh an toàn.</string>
     <string name="settings_lock_offline">Mã khóa trực tuyến tạm ẩn khi offline</string>
-    <string name="settings_color_mode">Màu giao diện</string>
-    <string name="settings_color_system">Theo hệ thống</string>
+    <string name="settings_color_mode">Chủ đề</string>
+    <string name="settings_theme">Chủ đề</string>
+    <string name="settings_overview">TỔNG QUAN</string>
+    <string name="settings_accent_color">Màu nhấn</string>
+    <string name="settings_color_system">Hệ thống</string>
     <string name="settings_color_light">Sáng</string>
     <string name="settings_color_dark">Tối</string>
+    <string name="settings_accent_blue">Xanh dương</string>
+    <string name="settings_accent_red">Đỏ</string>
+    <string name="settings_accent_orange">Cam</string>
+    <string name="settings_accent_pink">Hồng</string>
+    <string name="settings_accent_green">Xanh lá</string>
+    <string name="settings_accent_teal">Xanh ngọc</string>
+    <string name="settings_accent_purple">Tím</string>
+    <string name="settings_selected">đã chọn</string>
     <string name="settings_language">Ngôn ngữ</string>
     <string name="settings_language_vi">Tiếng Việt</string>
     <string name="settings_language_en">English</string>
@@ -142,9 +153,7 @@
     <string name="home_support_summary">Liên hệ nhóm PiperOS</string>
     <string name="home_whats_new">Có gì mới</string>
     <string name="home_whats_new_summary">Xem thay đổi và lịch sử phiên bản</string>
-    <string name="window_v4_notice_title">V4.0.0.PRE NEW</string>
-    <string name="window_v4_notice_summary">Phiên bản V4.0.0.PRE NEW sẽ thay đổi lớn tới PiperOS Tool, các tính năng sẽ dễ dàng quản lý hơn và tối ưu tốt trên các dòng máy từ Android 11 =&gt; Android 17 mới nhất.</string>
-    <string name="window_v4_notice_detail">Tối ưu giao diện tính năng và bố cục của app. Cải thiện tốc độ kết nối và tinh chỉnh tùy biến sâu với các thiết bị ( NO ROOT). Sắp xếp gọn bố cục dễ quản lý sử dụng. Người dùng không cần đăng nhập vẫn có thể trải nghiệm app nhưng sẽ không thể dùng các tính năng cần Đăng nhập. Thêm các tính năng bổ sung và vá lỗi trong các bản cập nhật tiếp theo. Hãy đón chờ nhé!!\n\nĐại diện PiperOS Tool đã viết. Thanks</string>
+    <string name="info_product_footer">Đây là sản phẩm chính thức của Dev Hoàng Văn Phi, PiperOS Tool không có thu thập thông tin người dùng hoặc bất cứ hành vi phạm pháp gây ảnh hường đến người dùng. Mọi thông tin được công khai minh bạch nhằm mục đích phát triển và xây dựng PiperOS Tool.</string>
     <string name="whats_new_current_version">PHIÊN BẢN HIỆN TẠI · %1$s</string>
     <string name="whats_new_current_fallback">Không tìm thấy ghi chú chi tiết cho phiên bản %1$s.</string>
     <string name="whats_new_show_all">Xem tất cả phiên bản</string>
@@ -316,7 +325,7 @@
     <string name="piperos_file_manager">Trình quản lý tệp PiperOS</string>
     <string name="apk_editor_title">Trình chỉnh sửa APK</string>
     <string name="action_backup">SAO LƯU</string>
-    <string name="info_screen_title">THÔNG TIN PIPEROS</string>
+    <string name="info_screen_title">Thông tin PiperOS Tool</string>
     <string name="android_device">Thiết bị Android</string>
     <string name="piperos_file_manager_summary">Duyệt, tìm kiếm, mở, nén và giải nén tệp trên thiết bị.</string>
     <string name="fake_map_title">FAKE MAP GPS</string>
@@ -578,6 +587,7 @@
     <string name="pps_pairing_success">PiperOS đã được Android cấp quyền ADB</string>
     <string name="pps_pairing_failed">Không thể ghép đôi PiperOS</string>
     <string name="pps_pairing_failed_message">Kiểm tra Gỡ lỗi không dây, mở lại màn hình mã ghép đôi rồi thử mã mới.</string>
+    <string name="pps_pairing_tls_exporter_unavailable">Thiết bị không cung cấp thành phần TLS cần thiết để ghép đôi ADB. Hãy cập nhật hệ thống rồi thử ghép đôi lại.</string>
     <string name="pps_shizuku_title">Phương thức Shizuku / SUI</string>
     <string name="pps_shizuku_installed_message">Shizuku đã được cài. Hãy mở Shizuku, khởi động dịch vụ bằng Wireless debugging (hoặc SUI bằng root), sau đó cấp quyền cho PiperOS. Phương thức này tách biệt với PiperOS tự động.</string>
     <string name="pps_shizuku_missing_message">Chưa tìm thấy Shizuku. Cài và khởi động Shizuku/SUI trước, hoặc chọn PiperOS (Tự động) để dùng kết nối riêng của PiperOS.</string>

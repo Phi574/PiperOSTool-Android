@@ -32,7 +32,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.zxing.BarcodeFormat
@@ -66,6 +65,9 @@ class PiperRemoteActivity : AppCompatActivity(), PiperRemoteClient.Listener {
     private lateinit var codeInput: TextInputEditText
     private lateinit var stopToolbar: ImageButton
     private lateinit var enableControl: MaterialButton
+    private lateinit var roleSelector: PiperSegmentedSelector
+    private lateinit var resolutionSelector: PiperSegmentedSelector
+    private lateinit var fpsSelector: PiperSegmentedSelector
     private val io = Executors.newCachedThreadPool()
     private var pendingMethod = PiperRemoteMethod.LAN
     private var pendingPcInvite: PiperRemotePcInvite? = null
@@ -153,6 +155,13 @@ class PiperRemoteActivity : AppCompatActivity(), PiperRemoteClient.Listener {
         })
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::roleSelector.isInitialized) roleSelector.refresh(animate = false)
+        if (::resolutionSelector.isInitialized) resolutionSelector.refresh(animate = false)
+        if (::fpsSelector.isInitialized) fpsSelector.refresh(animate = false)
+    }
+
     private fun bindViews() {
         sharePanel = findViewById(R.id.remoteSharePanel)
         connectPanel = findViewById(R.id.remoteConnectPanel)
@@ -170,6 +179,30 @@ class PiperRemoteActivity : AppCompatActivity(), PiperRemoteClient.Listener {
         codeInput = findViewById(R.id.etRemoteCode)
         stopToolbar = findViewById(R.id.btnRemoteStopToolbar)
         enableControl = findViewById(R.id.btnEnableRemoteControl)
+        roleSelector = PiperSegmentedSelector.bind(
+            root = findViewById(R.id.remoteRoot),
+            selectorId = R.id.remoteRoleGroup,
+            optionsId = R.id.remoteRoleOptions,
+            indicatorId = R.id.remoteRoleIndicator,
+            itemIds = listOf(R.id.btnRoleShare, R.id.btnRoleConnect),
+            initialSelection = R.id.btnRoleShare
+        ) { selectedId -> renderRole(selectedId == R.id.btnRoleShare) }
+        resolutionSelector = PiperSegmentedSelector.bind(
+            root = findViewById(R.id.remoteRoot),
+            selectorId = R.id.remoteResolutionGroup,
+            optionsId = R.id.remoteResolutionOptions,
+            indicatorId = R.id.remoteResolutionIndicator,
+            itemIds = listOf(R.id.btnRemote480, R.id.btnRemote720, R.id.btnRemote1080, R.id.btnRemoteNative),
+            initialSelection = R.id.btnRemote720
+        )
+        fpsSelector = PiperSegmentedSelector.bind(
+            root = findViewById(R.id.remoteRoot),
+            selectorId = R.id.remoteFpsGroup,
+            optionsId = R.id.remoteFpsOptions,
+            indicatorId = R.id.remoteFpsIndicator,
+            itemIds = listOf(R.id.btnRemote24Fps, R.id.btnRemote30Fps, R.id.btnRemote60Fps, R.id.btnRemoteMaxFps),
+            initialSelection = R.id.btnRemote30Fps
+        )
         videoSurface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) { startPendingDecoder() }
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
@@ -210,9 +243,6 @@ class PiperRemoteActivity : AppCompatActivity(), PiperRemoteClient.Listener {
         findViewById<View>(R.id.btnStopRemoteShare).setOnClickListener { PiperRemoteShareService.stop(this) }
         enableControl.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
-        findViewById<MaterialButtonToggleGroup>(R.id.remoteRoleGroup).addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) renderRole(checkedId == R.id.btnRoleShare)
         }
         findViewById<View>(R.id.cardShareLan).setOnClickListener { requestShare(PiperRemoteMethod.LAN) }
         findViewById<View>(R.id.cardShareQr).setOnClickListener { chooseQrShare() }
@@ -492,7 +522,7 @@ class PiperRemoteActivity : AppCompatActivity(), PiperRemoteClient.Listener {
     }
 
     private fun selectedResolution(): Int = when (
-        findViewById<MaterialButtonToggleGroup>(R.id.remoteResolutionGroup).checkedButtonId
+        resolutionSelector.selectedId
     ) {
         R.id.btnRemote480 -> 854
         R.id.btnRemote1080 -> 1920
@@ -501,7 +531,7 @@ class PiperRemoteActivity : AppCompatActivity(), PiperRemoteClient.Listener {
     }
 
     private fun selectedFps(): Int = when (
-        findViewById<MaterialButtonToggleGroup>(R.id.remoteFpsGroup).checkedButtonId
+        fpsSelector.selectedId
     ) {
         R.id.btnRemote24Fps -> 24
         R.id.btnRemote60Fps -> 60

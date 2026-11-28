@@ -28,7 +28,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.textfield.TextInputEditText
 import kotlin.math.roundToInt
 
@@ -41,6 +40,8 @@ class PiperAppleMirrorActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private lateinit var nameInput: TextInputEditText
     private lateinit var diagnosticsView: TextView
     private lateinit var diagnosticsScroll: ScrollView
+    private lateinit var resolutionSelector: PiperSegmentedSelector
+    private lateinit var fpsSelector: PiperSegmentedSelector
     private val diagnosticEntries = mutableListOf<PiperAppleMirrorService.AirPlayDiagnostic>()
     private var service: PiperAppleMirrorService? = null
     private var bound = false
@@ -114,6 +115,22 @@ class PiperAppleMirrorActivity : AppCompatActivity(), SurfaceHolder.Callback {
         nameInput = findViewById(R.id.etAppleMirrorName)
         diagnosticsView = findViewById(R.id.tvAppleMirrorDiagnostics)
         diagnosticsScroll = findViewById(R.id.appleMirrorLogScroll)
+        resolutionSelector = PiperSegmentedSelector.bind(
+            root = findViewById(R.id.appleMirrorRoot),
+            selectorId = R.id.appleMirrorResolutionGroup,
+            optionsId = R.id.appleMirrorResolutionOptions,
+            indicatorId = R.id.appleMirrorResolutionIndicator,
+            itemIds = listOf(R.id.btnAppleMirror720, R.id.btnAppleMirror1080, R.id.btnAppleMirror1440),
+            initialSelection = R.id.btnAppleMirror1080
+        )
+        fpsSelector = PiperSegmentedSelector.bind(
+            root = findViewById(R.id.appleMirrorRoot),
+            selectorId = R.id.appleMirrorFpsGroup,
+            optionsId = R.id.appleMirrorFpsOptions,
+            indicatorId = R.id.appleMirrorFpsIndicator,
+            itemIds = listOf(R.id.btnAppleMirror30Fps, R.id.btnAppleMirror60Fps, R.id.btnAppleMirrorMaxFps),
+            initialSelection = R.id.btnAppleMirror60Fps
+        )
         surfaceView.holder.addCallback(this)
         viewerPanel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitSurface() }
     }
@@ -148,20 +165,17 @@ class PiperAppleMirrorActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private fun restoreSettings() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         nameInput.setText(prefs.getString(KEY_NAME, getString(R.string.apple_mirror_default_name)))
-        findViewById<MaterialButtonToggleGroup>(R.id.appleMirrorResolutionGroup)
-            .check(prefs.getInt(KEY_RESOLUTION_BUTTON, R.id.btnAppleMirror1080))
-        findViewById<MaterialButtonToggleGroup>(R.id.appleMirrorFpsGroup)
-            .check(prefs.getInt(KEY_FPS_BUTTON, R.id.btnAppleMirror60Fps))
+        resolutionSelector.select(prefs.getInt(KEY_RESOLUTION_BUTTON, R.id.btnAppleMirror1080), animate = false)
+        fpsSelector.select(prefs.getInt(KEY_FPS_BUTTON, R.id.btnAppleMirror60Fps), animate = false)
     }
 
     private fun startReceiver() {
         val name = nameInput.text?.toString().orEmpty().trim().ifBlank { getString(R.string.apple_mirror_default_name) }
-        val resolutionId = findViewById<MaterialButtonToggleGroup>(R.id.appleMirrorResolutionGroup).checkedButtonId
-        val fpsId = findViewById<MaterialButtonToggleGroup>(R.id.appleMirrorFpsGroup).checkedButtonId
+        val resolutionId = resolutionSelector.selectedId
+        val fpsId = fpsSelector.selectedId
         val (width, height) = when (resolutionId) {
             R.id.btnAppleMirror720 -> 1280 to 720
             R.id.btnAppleMirror1440 -> 2560 to 1440
-            R.id.btnAppleMirrorNative -> resources.displayMetrics.widthPixels to resources.displayMetrics.heightPixels
             else -> 1920 to 1080
         }
         val fps = when (fpsId) {
@@ -288,6 +302,12 @@ class PiperAppleMirrorActivity : AppCompatActivity(), SurfaceHolder.Callback {
         }
         ContextCompat.registerReceiver(this, stateReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         if (PiperAppleMirrorService.isRunning) bindReceiverService()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::resolutionSelector.isInitialized) resolutionSelector.refresh(animate = false)
+        if (::fpsSelector.isInitialized) fpsSelector.refresh(animate = false)
     }
 
     override fun onStop() {

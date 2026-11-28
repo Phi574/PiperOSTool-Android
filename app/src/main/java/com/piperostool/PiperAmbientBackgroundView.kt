@@ -9,6 +9,7 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import android.os.SystemClock
+import androidx.core.graphics.ColorUtils
 
 /** A quiet, slowly moving color wash used behind the modern interface. */
 class PiperAmbientBackgroundView @JvmOverloads constructor(
@@ -29,9 +30,9 @@ class PiperAmbientBackgroundView @JvmOverloads constructor(
         }
     }
 
-    var darkMode: Boolean = false
+    var darkProgress: Float = 0f
         set(value) {
-            field = value
+            field = value.coerceIn(0f, 1f)
             invalidate()
         }
 
@@ -59,7 +60,7 @@ class PiperAmbientBackgroundView @JvmOverloads constructor(
         super.onDraw(canvas)
         val width = width.toFloat().coerceAtLeast(1f)
         val height = height.toFloat().coerceAtLeast(1f)
-        canvas.drawColor(if (darkMode) DARK_BASE else LIGHT_BASE)
+        canvas.drawColor(ColorUtils.blendARGB(LIGHT_BASE, DARK_BASE, darkProgress))
 
         val radius = maxOf(width, height) * 1.08f
         drawWash(
@@ -67,14 +68,14 @@ class PiperAmbientBackgroundView @JvmOverloads constructor(
             width * (-0.10f + phase * 0.24f),
             height * (0.02f + phase * 0.12f),
             radius,
-            if (darkMode) DARK_BLUE else LIGHT_GREY
+            ColorUtils.blendARGB(LIGHT_GREY, DARK_BLUE, darkProgress)
         )
         drawWash(
             canvas,
             width * (1.08f - phase * 0.18f),
             height * (0.72f + phase * 0.18f),
             radius * 0.92f,
-            if (darkMode) DARK_LIGHT_BLUE else LIGHT_WHITE
+            ColorUtils.blendARGB(LIGHT_WHITE, DARK_LIGHT_BLUE, darkProgress)
         )
     }
 

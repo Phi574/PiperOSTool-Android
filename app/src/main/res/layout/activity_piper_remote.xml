@@ -99,29 +99,48 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
-            <com.google.android.material.button.MaterialButtonToggleGroup
+            <FrameLayout
                 android:id="@+id/remoteRoleGroup"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
                 android:layout_marginTop="10dp"
-                app:checkedButton="@id/btnRoleShare"
-                app:selectionRequired="true"
-                app:singleSelection="true">
-                <com.google.android.material.button.MaterialButton
+                android:clipChildren="false"
+                android:clipToPadding="false">
+                <View
+                    android:id="@+id/remoteRoleIndicator"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_gravity="top|start" />
+                <LinearLayout
+                    android:id="@+id/remoteRoleOptions"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal"
+                    android:padding="4dp">
+                <TextView
                     android:id="@+id/btnRoleShare"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:text="@string/remote_share_device" />
-                <com.google.android.material.button.MaterialButton
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/remote_share_device"
+                    android:textSize="14sp" />
+                <TextView
                     android:id="@+id/btnRoleConnect"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:text="@string/remote_control_device" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/remote_control_device"
+                    android:textSize="14sp" />
+                </LinearLayout>
+            </FrameLayout>
             <TextView
                 android:id="@+id/tvRemoteStatus"
                 android:layout_width="match_parent"
@@ -150,13 +169,19 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:padding="16dp">
-                    <ImageView
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_browser_icon"
-                        android:padding="10dp"
-                        android:src="@drawable/ic_apple"
-                        android:scaleType="centerInside" />
+                    <FrameLayout
+                        android:id="@+id/remoteAppleIconContainer"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_appearance_icon">
+                        <ImageView
+                            android:id="@+id/remoteAppleIcon"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_apple"
+                            android:scaleType="centerInside" />
+                    </FrameLayout>
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -218,12 +243,19 @@
                         android:orientation="horizontal"
                         android:padding="18dp">
 
-                        <ImageView
-                            android:layout_width="40dp"
-                            android:layout_height="40dp"
-                            android:src="@drawable/ic_browser_globe"
-                            android:scaleType="fitCenter"
-                            app:tint="@color/remote_accent" />
+                        <FrameLayout
+                            android:id="@+id/remoteShareLanIconContainer"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="@drawable/bg_appearance_icon">
+                            <ImageView
+                                android:id="@+id/remoteShareLanIcon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_browser_globe"
+                                app:tint="@color/remote_accent" />
+                        </FrameLayout>
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -256,12 +288,19 @@
                         android:orientation="horizontal"
                         android:padding="18dp">
 
-                        <ImageView
-                            android:layout_width="40dp"
-                            android:layout_height="40dp"
-                            android:src="@drawable/ic_remote_qr"
-                            android:scaleType="fitCenter"
-                            app:tint="@color/remote_accent" />
+                        <FrameLayout
+                            android:id="@+id/remoteShareQrIconContainer"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="@drawable/bg_appearance_icon">
+                            <ImageView
+                                android:id="@+id/remoteShareQrIcon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_remote_qr"
+                                app:tint="@color/remote_accent" />
+                        </FrameLayout>
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -294,12 +333,19 @@
                         android:orientation="horizontal"
                         android:padding="18dp">
 
-                        <ImageView
-                            android:layout_width="40dp"
-                            android:layout_height="40dp"
-                            android:src="@drawable/ic_remote_code"
-                            android:scaleType="fitCenter"
-                            app:tint="@color/remote_accent" />
+                        <FrameLayout
+                            android:id="@+id/remoteShareCodeIconContainer"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="@drawable/bg_appearance_icon">
+                            <ImageView
+                                android:id="@+id/remoteShareCodeIcon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_remote_code"
+                                app:tint="@color/remote_accent" />
+                        </FrameLayout>
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -332,12 +378,19 @@
                         android:orientation="horizontal"
                         android:padding="18dp">
 
-                        <ImageView
-                            android:layout_width="40dp"
-                            android:layout_height="40dp"
-                            android:src="@drawable/usbcable"
-                            android:scaleType="fitCenter"
-                            app:tint="@color/remote_accent"/>
+                        <FrameLayout
+                            android:id="@+id/remoteShareUsbIconContainer"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="@drawable/bg_appearance_icon">
+                            <ImageView
+                                android:id="@+id/remoteShareUsbIcon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/usbcable"
+                                app:tint="@color/remote_accent" />
+                        </FrameLayout>
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -439,80 +492,134 @@
                         android:textColor="@color/remote_text_secondary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
-                    <com.google.android.material.button.MaterialButtonToggleGroup
+                    <FrameLayout
                         android:id="@+id/remoteResolutionGroup"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:layout_marginTop="8dp"
-                        app:checkedButton="@id/btnRemote720"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-                        <com.google.android.material.button.MaterialButton
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+                        <View
+                            android:id="@+id/remoteResolutionIndicator"
+                            android:layout_width="0dp"
+                            android:layout_height="0dp"
+                            android:layout_gravity="top|start" />
+                        <LinearLayout
+                            android:id="@+id/remoteResolutionOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:orientation="horizontal"
+                            android:padding="4dp">
+                        <TextView
                             android:id="@+id/btnRemote480"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="480p" />
-                        <com.google.android.material.button.MaterialButton
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="480p"
+                            android:textSize="12sp" />
+                        <TextView
                             android:id="@+id/btnRemote720"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="720p" />
-                        <com.google.android.material.button.MaterialButton
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="720p"
+                            android:textSize="12sp" />
+                        <TextView
                             android:id="@+id/btnRemote1080"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="1080p" />
-                        <com.google.android.material.button.MaterialButton
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="1080p"
+                            android:textSize="12sp" />
+                        <TextView
                             android:id="@+id/btnRemoteNative"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="@string/remote_native_quality" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-                    <com.google.android.material.button.MaterialButtonToggleGroup
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="@string/remote_native_quality"
+                            android:textSize="11sp" />
+                        </LinearLayout>
+                    </FrameLayout>
+                    <FrameLayout
                         android:id="@+id/remoteFpsGroup"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:layout_marginTop="8dp"
-                        app:checkedButton="@id/btnRemote30Fps"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-                        <com.google.android.material.button.MaterialButton
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+                        <View
+                            android:id="@+id/remoteFpsIndicator"
+                            android:layout_width="0dp"
+                            android:layout_height="0dp"
+                            android:layout_gravity="top|start" />
+                        <LinearLayout
+                            android:id="@+id/remoteFpsOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:orientation="horizontal"
+                            android:padding="4dp">
+                        <TextView
                             android:id="@+id/btnRemote24Fps"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="24 FPS" />
-                        <com.google.android.material.button.MaterialButton
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="24 FPS"
+                            android:textSize="11sp" />
+                        <TextView
                             android:id="@+id/btnRemote30Fps"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="30 FPS" />
-                        <com.google.android.material.button.MaterialButton
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="30 FPS"
+                            android:textSize="11sp" />
+                        <TextView
                             android:id="@+id/btnRemote60Fps"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="60 FPS" />
-                        <com.google.android.material.button.MaterialButton
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="60 FPS"
+                            android:textSize="11sp" />
+                        <TextView
                             android:id="@+id/btnRemoteMaxFps"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="@string/remote_max_fps" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="@string/remote_max_fps"
+                            android:textSize="11sp" />
+                        </LinearLayout>
+                    </FrameLayout>
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnScanLanRemote"
                         style="@style/Widget.MaterialComponents.Button.OutlinedButton"

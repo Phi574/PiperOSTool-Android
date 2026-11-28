@@ -224,7 +224,6 @@ object PiperAutoFont {
 
 class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks {
     private var resumedActivity = WeakReference<Activity>(null)
-    private var lastNightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var accountObservation: AccountSessionGuard.Observation? = null
     private var observedAccountUid: String? = null
     private var latestAccountState: AccountSessionState? = null
@@ -250,23 +249,16 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
         PiperAutoFont.initialize(this)
         AccountDataScope.activate(this, FirebaseAuth.getInstance().currentUser?.uid)
         FirebaseAuth.getInstance().addAuthStateListener(accountScopeListener)
-        lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         registerActivityLifecycleCallbacks(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val systemThemeChanged = newNightMode != lastNightMode
-        lastNightMode = newNightMode
         Handler(Looper.getMainLooper()).post {
             val activity = resumedActivity.get()
                 ?.takeUnless { it.isFinishing || it.isDestroyed }
                 ?: return@post
             PiperModernUi.refresh(activity)
-            if (systemThemeChanged && PiperUiPreferences.colorMode(this) == PiperColorMode.SYSTEM) {
-                activity.recreate()
-            }
         }
     }
 

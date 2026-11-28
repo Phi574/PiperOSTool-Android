@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.CalendarContract
@@ -16,6 +17,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -24,11 +26,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.NestedScrollView
 import androidx.core.content.FileProvider
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.google.zxing.BarcodeFormat
@@ -80,6 +82,7 @@ class PiperQrActivity : AppCompatActivity() {
     private var generatedPayload: String? = null
     private var generatedBitmap: Bitmap? = null
     private var currentScan: ScanItem? = null
+    private var creatingQr = true
 
     private val scanLauncher = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents
@@ -127,19 +130,21 @@ class PiperQrActivity : AppCompatActivity() {
         scanResultBody = findViewById(R.id.piperQrScanResultBody)
         handleScanButton = findViewById(R.id.btnPiperQrHandleScan)
         kindMenu.text = labels.first()
+        listOf(
+            R.id.piperQrTabGroup,
+            R.id.piperQrTabOptions,
+            R.id.piperQrTabIndicator,
+            R.id.btnPiperQrCreateTab,
+            R.id.btnPiperQrScanTab
+        ).forEach { findViewById<View>(it).setTag(R.id.piper_preserve_modern_colors, true) }
     }
 
     private fun bindActions() {
         findViewById<View>(R.id.btnPiperQrBack).setOnClickListener { finish() }
         findViewById<View>(R.id.qrTypeSelectorCard).setOnClickListener { showKindPicker() }
-        findViewById<MaterialButtonToggleGroup>(R.id.piperQrTabGroup)
-            .addOnButtonCheckedListener { _, checkedId, checked ->
-                if (!checked) return@addOnButtonCheckedListener
-                val creating = checkedId == R.id.btnPiperQrCreateTab
-                createPanel.visibility = if (creating) View.VISIBLE else View.GONE
-                scanPanel.visibility = if (creating) View.GONE else View.VISIBLE
-                findViewById<View>(R.id.piperQrScroll).scrollTo(0, 0)
-            }
+        findViewById<View>(R.id.btnPiperQrCreateTab).setOnClickListener { selectQrTab(create = true) }
+        findViewById<View>(R.id.btnPiperQrScanTab).setOnClickListener { selectQrTab(create = false) }
+        renderQrTabSelector(animate = false)
         findViewById<View>(R.id.btnPiperQrStartGenerate).setOnClickListener { generate() }
         findViewById<View>(R.id.btnPiperQrStartScan).setOnClickListener {
             scanLauncher.launch(
@@ -160,6 +165,65 @@ class PiperQrActivity : AppCompatActivity() {
             currentScan?.copyText?.let { copy(it) }
         }
         handleScanButton.setOnClickListener { continueWithScan() }
+    }
+
+    private fun selectQrTab(create: Boolean) {
+        if (creatingQr == create) return
+        creatingQr = create
+        createPanel.visibility = if (create) View.VISIBLE else View.GONE
+        scanPanel.visibility = if (create) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.piperQrScroll).scrollTo(0, 0)
+        renderQrTabSelector(animate = true)
+    }
+
+    /** Mirrors the animated segmented selector used for the Settings theme choice. */
+    private fun renderQrTabSelector(animate: Boolean) {
+        val selector = findViewById<FrameLayout>(R.id.piperQrTabGroup)
+        val options = findViewById<LinearLayout>(R.id.piperQrTabOptions)
+        val indicator = findViewById<View>(R.id.piperQrTabIndicator)
+        val create = findViewById<TextView>(R.id.btnPiperQrCreateTab)
+        val scan = findViewById<TextView>(R.id.btnPiperQrScanTab)
+        val accent = PiperModernUi.accentColor(this)
+        val surface = PiperModernUi.surfaceColor(this)
+        val dark = PiperModernUi.isDark(this)
+        val secondary = if (dark) Color.rgb(177, 184, 198) else Color.rgb(111, 119, 135)
+        selector.background = selectorShape(
+            ColorUtils.blendARGB(surface, accent, 0.045f),
+            ColorUtils.setAlphaComponent(accent, 34),
+            dp(24f)
+        )
+        indicator.background = selectorShape(surface, ColorUtils.setAlphaComponent(accent, 45), dp(18f))
+        create.setTextColor(if (creatingQr) accent else secondary)
+        scan.setTextColor(if (!creatingQr) accent else secondary)
+        create.setTypeface(create.typeface, if (creatingQr) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        scan.setTypeface(scan.typeface, if (!creatingQr) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        selector.post {
+            if (isFinishing || options.width <= 0 || options.height <= 0) return@post
+            val rowWidth = (options.width - options.paddingLeft - options.paddingRight) / 2
+            val rowHeight = options.height - options.paddingTop - options.paddingBottom
+            if (rowWidth <= 0 || rowHeight <= 0) return@post
+            val inset = dp(3f)
+            indicator.layoutParams = (indicator.layoutParams as FrameLayout.LayoutParams).apply {
+                width = rowWidth - inset * 2
+                height = rowHeight - inset * 2
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                leftMargin = options.paddingLeft + inset
+                topMargin = options.paddingTop + inset
+            }
+            val targetX = (if (creatingQr) 0 else rowWidth).toFloat()
+            if (animate) {
+                indicator.animate().cancel()
+                indicator.animate().translationX(targetX).setDuration(280L)
+                    .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator()).start()
+            } else indicator.translationX = targetX
+        }
+    }
+
+    private fun selectorShape(fill: Int, stroke: Int, radiusPx: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        setColor(fill)
+        cornerRadius = radiusPx.toFloat()
+        setStroke(dp(1f), stroke)
     }
 
     private fun showKindPicker() {

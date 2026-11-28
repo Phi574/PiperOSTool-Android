@@ -8,6 +8,8 @@ import android.net.Uri
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -64,6 +66,7 @@ class InfoFragment : Fragment() {
         }
 
         PiperModernUi.apply(view)
+        applySectionAccentBars(view)
         showHealthItems(view, listOf(
             InfoHealthItem("internet", getString(R.string.info_health_internet_title), getString(R.string.info_health_check_prompt), InfoHealthState.CHECKING),
             InfoHealthItem("github", getString(R.string.info_health_github_title), getString(R.string.info_health_not_checked), InfoHealthState.CHECKING),
@@ -71,6 +74,18 @@ class InfoFragment : Fragment() {
             InfoHealthItem("google_play", getString(R.string.info_health_google_play_title), getString(R.string.info_health_not_checked), InfoHealthState.CHECKING)
         ))
         refreshHealth(view)
+    }
+
+    private fun applySectionAccentBars(root: View) {
+        val accent = PiperModernUi.accentColor(root.context)
+        val density = root.resources.displayMetrics.density
+        listOf(R.id.infoHealthAccentBar, R.id.infoPiperAccentBar).forEach { id ->
+            root.findViewById<View>(id)?.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(accent)
+                cornerRadius = 2f * density
+            }
+        }
     }
 
     private fun addAction(
@@ -132,8 +147,12 @@ class InfoFragment : Fragment() {
         rows.visibility = View.GONE
         item.findViewById<View>(R.id.infoSectionHeader).setOnClickListener {
             val expanded = rows.visibility != View.VISIBLE
+            TransitionManager.beginDelayedTransition(
+                container,
+                AutoTransition().apply { duration = 220L }
+            )
             rows.visibility = if (expanded) View.VISIBLE else View.GONE
-            chevron.animate().rotation(if (expanded) 90f else 0f).setDuration(160L).start()
+            chevron.animate().rotation(if (expanded) 90f else 0f).setDuration(220L).start()
         }
         container.addView(item)
     }

@@ -6,7 +6,7 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/homeTabBar"
         android:layout_width="match_parent"
         android:layout_height="52dp"
@@ -15,48 +15,65 @@
         android:layout_marginEnd="18dp"
         android:layout_marginBottom="4dp"
         android:background="#111820"
-        android:orientation="horizontal"
-        android:padding="4dp">
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
-        <TextView
-            android:id="@+id/homeTabApps"
+        <View
+            android:id="@+id/homeTabIndicator"
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="@string/beta_tab_apps"
-            android:textColor="@color/white"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:layout_height="0dp"
+            android:layout_gravity="top|start" />
 
-        <TextView
-            android:id="@+id/homeTabGames"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:id="@+id/homeTabOptions"
             android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="@string/beta_tab_games"
-            android:textColor="#AAB4BF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:layout_width="match_parent"
+            android:orientation="horizontal"
+            android:padding="4dp">
 
-        <TextView
-            android:id="@+id/homeTabUtility"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="@string/beta_tab_utility"
-            android:textColor="#AAB4BF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+            <TextView
+                android:id="@+id/homeTabApps"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/beta_tab_apps"
+                android:textColor="@color/white"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/homeTabGames"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/beta_tab_games"
+                android:textColor="#AAB4BF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/homeTabUtility"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/beta_tab_utility"
+                android:textColor="#AAB4BF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </FrameLayout>
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/homeContentScroll"
@@ -76,16 +93,31 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/homeToolsHeading"
-                android:layout_width="match_parent"
+            <LinearLayout
+                android:id="@+id/homeToolsHeadingRow"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
                 android:layout_marginBottom="10dp"
-                android:text="@string/home_tools_heading"
-                android:textColor="#B3FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/homeSectionAccentBar"
+                    android:layout_width="4dp"
+                    android:layout_height="24dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="#7DD3FC" />
+
+                <TextView
+                    android:id="@+id/homeToolsHeading"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/home_tools_heading"
+                    android:textColor="#B3FFFFFF"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/homeGamesNoticeCard"

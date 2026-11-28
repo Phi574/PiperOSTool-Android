@@ -717,21 +717,21 @@ class PiperFileManagerActivity : AppCompatActivity() {
             )
         } else {
             listOf(
-                PiperSheetAction("Tạo thư mục", null, R.drawable.ic_browser_add, ::createFolder),
-                PiperSheetAction("Tạo tệp văn bản", null, R.drawable.ic_file_document, ::createTextFile),
-                PiperSheetAction("Sắp xếp theo tên", "A đến Z", R.drawable.ic_file_document) {
+                PiperSheetAction("Tạo thư mục", null, R.drawable.create_folder, accentIconLayout = true, onClick = ::createFolder),
+                PiperSheetAction("Tạo tệp văn bản", null, R.drawable.ic_file_document, accentIconLayout = true, onClick = ::createTextFile),
+                PiperSheetAction("Sắp xếp theo tên", "A đến Z", R.drawable.ic_file_document, accentIconLayout = true) {
                     adapter.submit(allEntries.sortedBy { it.name.lowercase() })
                 },
-                PiperSheetAction("Sắp xếp theo kích thước", "Lớn nhất trước", R.drawable.ic_browser_download) {
+                PiperSheetAction("Sắp xếp theo kích thước", "Lớn nhất trước", R.drawable.ic_browser_download, accentIconLayout = true) {
                     adapter.submit(allEntries.sortedByDescending { it.size })
                 },
-                PiperSheetAction("Chọn nhiều", "Giữ một mục cũng có thể bắt đầu", R.drawable.check_circle) {
+                PiperSheetAction("Chọn nhiều", "Giữ một mục cũng có thể bắt đầu", R.drawable.check_circle, accentIconLayout = true) {
                     if (visibleEntries.isNotEmpty()) toggleSelection(visibleEntries.first())
                 },
-                PiperSheetAction("Truy cập chuyên sâu", "PPS · ROOT · Android/data · tệp ẩn", R.drawable.ic_terminal) {
+                PiperSheetAction("Truy cập chuyên sâu", "PPS · ROOT · Android/data · tệp ẩn", R.drawable.ic_terminal, accentIconLayout = true) {
                     startActivity(Intent(this, AdvancedAccessActivity::class.java))
                 },
-                PiperSheetAction("Hệ điều hành", "Duyệt / ở chế độ chỉ đọc", R.drawable.ic_file_document) {
+                PiperSheetAction("Hệ điều hành", "Duyệt / ở chế độ chỉ đọc", R.drawable.ic_file_document, accentIconLayout = true) {
                     if (!PiperPrivilegedPreferences.systemFiles(this)) {
                         Toast.makeText(this, "Hãy bật Tệp tin hệ điều hành trong Truy cập chuyên sâu", Toast.LENGTH_LONG).show()
                     } else {

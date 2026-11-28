@@ -94,14 +94,21 @@
                         android:orientation="horizontal"
                         android:padding="16dp">
 
-                        <ImageView
-                            android:layout_width="46dp"
-                            android:layout_height="46dp"
-                            android:background="@drawable/bg_auth_input"
-                            android:contentDescription="@null"
-                            android:padding="7dp"
-                            android:scaleType="centerInside"
-                            android:src="@drawable/icon_2fa" />
+                        <FrameLayout
+                            android:id="@+id/twoFactorIntroIconContainer"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="@drawable/bg_auth_input">
+
+                            <ImageView
+                                android:id="@+id/ivTwoFactorIntroIcon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@null"
+                                android:scaleType="centerInside"
+                                android:src="@drawable/icon_2fa" />
+                        </FrameLayout>
 
                         <LinearLayout
                             android:layout_width="0dp"

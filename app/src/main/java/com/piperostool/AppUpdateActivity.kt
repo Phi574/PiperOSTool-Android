@@ -6,12 +6,15 @@ import android.app.Dialog
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.content.res.ColorStateList
+import android.view.KeyEvent
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -19,10 +22,7 @@ import android.view.Window
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -30,18 +30,22 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.lifecycleScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import org.json.JSONObject
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDate
 
 class AppUpdateActivity : AppCompatActivity() {
     private lateinit var headline: TextView
     private lateinit var currentVersion: TextView
+    private lateinit var signatureInfo: TextView
     private lateinit var published: TextView
     private lateinit var description: TextView
     private lateinit var status: TextView
@@ -51,6 +55,7 @@ class AppUpdateActivity : AppCompatActivity() {
     private lateinit var otherReleases: MaterialCardView
     private lateinit var deleteDownloaded: MaterialCardView
     private lateinit var refresh: MaterialCardView
+    private lateinit var refreshIcon: ImageView
     private lateinit var actionText: TextView
     private lateinit var cancel: MaterialCardView
     private lateinit var logToggle: TextView
@@ -65,6 +70,33 @@ class AppUpdateActivity : AppCompatActivity() {
     private var refreshAnimator: ObjectAnimator? = null
     private val updatePreferences by lazy { getSharedPreferences("update_program", MODE_PRIVATE) }
     private var foundReleases: List<AppRelease> = emptyList()
+    private var programDrawer: Dialog? = null
+    private val runningProgramChecks = mutableSetOf<AppUpdateRepository.Channel>()
+
+    private data class ProgramSnapshot(
+        val checkedToday: Boolean,
+        val checking: Boolean,
+        val found: AppRelease?,
+        val latest: AppRelease?,
+        val error: String?
+    )
+
+    private data class ProgramCardViews(
+        val channel: AppUpdateRepository.Channel,
+        val root: View,
+        val iconContainer: View,
+        val icon: ImageView,
+        val badge: View,
+        val badgeIcon: ImageView,
+        val badgeText: TextView,
+        val description: TextView,
+        val status: TextView,
+        val loading: ImageView,
+        val checkButton: MaterialButton,
+        val whatsNew: TextView,
+        var spinner: ObjectAnimator? = null
+    )
+    private val programCards = mutableMapOf<AppUpdateRepository.Channel, ProgramCardViews>()
 
     private val unknownSources = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (installerPending && packageManager.canRequestPackageInstalls()) {
@@ -86,6 +118,7 @@ class AppUpdateActivity : AppCompatActivity() {
         PiperModernUi.watch(this)
         headline = findViewById(R.id.updateHeadline)
         currentVersion = findViewById(R.id.updateCurrentVersion)
+        signatureInfo = findViewById(R.id.updateSignatureInfo)
         published = findViewById(R.id.updatePublished)
         description = findViewById(R.id.updateDescription)
         status = findViewById(R.id.updateStatus)
@@ -95,12 +128,14 @@ class AppUpdateActivity : AppCompatActivity() {
         otherReleases = findViewById(R.id.updateOtherReleases)
         deleteDownloaded = findViewById(R.id.updateDeleteDownload)
         refresh = findViewById(R.id.updateRefresh)
+        refreshIcon = findViewById(R.id.updateRefreshIcon)
         actionText = findViewById(R.id.updateActionText)
         cancel = findViewById(R.id.updateCancel)
         logToggle = findViewById(R.id.updateLogToggle)
         logScroll = findViewById(R.id.updateLogScroll)
         log = findViewById(R.id.updateLog)
         currentVersion.text = "Đang có trên máy: ${AppVersion.name(this)}"
+        inspectInstalledSignature()
         findViewById<View>(R.id.updateBack).setOnClickListener { leave() }
         findViewById<View>(R.id.updateSettings).setOnClickListener { showUpdateSettingsMenu() }
         refresh.setOnClickListener { checkRelease() }
@@ -121,6 +156,36 @@ class AppUpdateActivity : AppCompatActivity() {
 
     private fun leave() {
         finish()
+    }
+
+    private fun inspectInstalledSignature() {
+        signatureInfo.text = "Chữ ký APK: đang kiểm tra…"
+        lifecycleScope.launch {
+            val result = runCatching {
+                ApkSignatureSchemeChecker.inspectInstalled(this@AppUpdateActivity)
+            }
+            result.onSuccess { schemes ->
+                signatureInfo.text = "Chữ ký APK đang cài: ${schemes.displayLabel()}"
+            }.onFailure { error ->
+                signatureInfo.text = "Chữ ký APK: không đọc được (${error.message ?: "lỗi xác minh"})"
+            }
+            signatureInfo.setTextColor(PiperModernUi.secondaryTextColor(this@AppUpdateActivity))
+        }
+    }
+
+    private fun setRefreshLoading(loading: Boolean) {
+        refreshAnimator?.cancel()
+        refreshAnimator = null
+        refreshIcon.rotation = 0f
+        refreshIcon.setImageResource(if (loading) R.drawable.update_load else R.drawable.systemupdate)
+        refreshIcon.imageTintList = ColorStateList.valueOf(PiperModernUi.secondaryTextColor(this))
+        if (loading) {
+            refreshAnimator = ObjectAnimator.ofFloat(refreshIcon, View.ROTATION, 0f, 360f).apply {
+                duration = 800L
+                repeatCount = ObjectAnimator.INFINITE
+                start()
+            }
+        }
     }
 
     private fun requestUpdateNotificationsOrCheck() {
@@ -254,22 +319,32 @@ class AppUpdateActivity : AppCompatActivity() {
 
     private fun checkRelease() {
         if (checking) return
+        val channel = AppUpdateRepository.selectedChannel(updatePreferences)
+        if (channel != AppUpdateRepository.Channel.STABLE) {
+            val cached = readProgramSnapshot(channel)
+            if (cached != null) {
+                renderUpdateSnapshot(channel, cached)
+                return
+            }
+            saveProgramSnapshot(channel, checking = true)
+            runningProgramChecks += channel
+        }
         checking = true
         deleteDownloaded.visibility = View.GONE
-        refreshAnimator?.cancel()
-        refreshAnimator = ObjectAnimator.ofFloat(findViewById(R.id.updateRefreshIcon), View.ROTATION, 0f, 360f).apply {
-            duration = 700
-            repeatCount = ObjectAnimator.INFINITE
-            start()
-        }
+        setRefreshLoading(true)
         action.visibility = View.GONE
         otherReleases.visibility = View.GONE
         status.text = "Đang kiểm tra"
+        lateinit var loadingAnimator: ObjectAnimator
+        val loadingIcon = ImageView(this).apply {
+            setImageResource(R.drawable.update_load)
+            imageTintList = ColorStateList.valueOf(PiperModernUi.accentColor(this@AppUpdateActivity))
+        }
         val loadingContent = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(24), dp(22), dp(24), dp(22))
-                addView(ProgressBar(this@AppUpdateActivity), LinearLayout.LayoutParams(dp(30), dp(30)))
+                addView(loadingIcon, LinearLayout.LayoutParams(dp(30), dp(30)))
                 addView(TextView(this@AppUpdateActivity).apply {
                     text = "Đang kiểm tra"
                     textSize = 16f
@@ -279,10 +354,14 @@ class AppUpdateActivity : AppCompatActivity() {
         }
         val loading = PiperDialog.createContent(this, loadingContent).apply { setCancelable(false) }
         loading.show()
+        loadingAnimator = ObjectAnimator.ofFloat(loadingIcon, View.ROTATION, 0f, 360f).apply {
+            duration = 850
+            repeatCount = ObjectAnimator.INFINITE
+            start()
+        }
         lifecycleScope.launch {
             try {
                 foundReleases = AppUpdateRepository.releases()
-                val channel = AppUpdateRepository.selectedChannel(updatePreferences)
                 val localName = AppVersion.name(this@AppUpdateActivity)
                 val mustInstallBaseline = AppUpdateRepository.needsRequiredMigration(localName)
                 val found = if (mustInstallBaseline) {
@@ -291,6 +370,9 @@ class AppUpdateActivity : AppCompatActivity() {
                     AppUpdateRepository.nextRelease(foundReleases, localName, channel)
                 }
                 val latestEligible = foundReleases.lastOrNull { AppUpdateRepository.isEligible(it.tag, channel) }
+                if (channel != AppUpdateRepository.Channel.STABLE) {
+                    saveProgramSnapshot(channel, checking = false, found = found, latest = latestEligible)
+                }
                 if (found == null) {
                     headline.text = "PiperOS Tool $localName"
                     published.text = latestEligible?.let { "${channelLabel(channel)} · bản mới nhất ${it.tag}" }.orEmpty()
@@ -326,15 +408,26 @@ class AppUpdateActivity : AppCompatActivity() {
                     action.visibility = View.GONE
                 }
             } catch (error: Exception) {
+                if (channel != AppUpdateRepository.Channel.STABLE) {
+                    saveProgramSnapshot(channel, checking = false, error = error.message ?: "Lỗi kết nối")
+                }
                 headline.text = "Không kiểm tra được bản phát hành"
                 description.text = "Không thể lấy thông tin từ GitHub. Kiểm tra kết nối mạng rồi thử lại."
                 showError(error.message ?: "Lỗi kết nối không xác định")
-                setAction("Kiểm tra lại") { checkRelease() }
+                if (channel == AppUpdateRepository.Channel.STABLE) {
+                    setAction("Kiểm tra lại") { checkRelease() }
+                } else {
+                    action.visibility = View.GONE
+                }
             } finally {
                 checking = false
-                refreshAnimator?.cancel()
-                findViewById<View>(R.id.updateRefreshIcon).rotation = 0f
+                setRefreshLoading(false)
+                loadingAnimator.cancel()
                 loading.dismiss()
+                if (channel != AppUpdateRepository.Channel.STABLE) {
+                    runningProgramChecks -= channel
+                    refreshProgramCards()
+                }
             }
         }
     }
@@ -384,134 +477,405 @@ class AppUpdateActivity : AppCompatActivity() {
     }
 
     private fun showUpdateSettingsMenu() {
-        val option = TextView(this).apply {
-            text = "Chương trình Beta / Preview     ›"
-            textSize = 15f
+        if (programDrawer?.isShowing == true) return
+        programCards.clear()
+        val root = layoutInflater.inflate(R.layout.activity_update_program_drawer, null, false)
+        val panel = root.findViewById<LinearLayout>(R.id.updateProgramPanel)
+        val scrim = root.findViewById<View>(R.id.updateProgramScrim)
+        val cards = root.findViewById<LinearLayout>(R.id.updateProgramCards)
+        val accent = PiperModernUi.accentColor(this)
+        val surface = PiperModernUi.surfaceColor(this)
+        val paleAccent = ColorUtils.blendARGB(surface, accent, if (PiperModernUi.isDark(this)) 0.24f else 0.12f)
+        val radius = dp(24).toFloat()
+        panel.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(surface)
+            cornerRadii = floatArrayOf(radius, radius, 0f, 0f, 0f, 0f, radius, radius)
+            setStroke(dp(1), PiperModernUi.borderColor(this@AppUpdateActivity))
+        }
+        root.findViewById<TextView>(R.id.updateProgramTitle).setTextColor(PiperModernUi.textColor(this))
+        root.findViewById<TextView>(R.id.updateProgramSubtitle).setTextColor(PiperModernUi.secondaryTextColor(this))
+        root.findViewById<TextView>(R.id.updateProgramTermsHint).setTextColor(PiperModernUi.secondaryTextColor(this))
+        root.findViewById<TextView>(R.id.updateProgramDailyNote).setTextColor(PiperModernUi.secondaryTextColor(this))
+        root.findViewById<ImageView>(R.id.updateProgramClose).imageTintList =
+            ColorStateList.valueOf(PiperModernUi.secondaryTextColor(this))
+        val beta = createProgramCard(AppUpdateRepository.Channel.BETA, cards, paleAccent)
+        val preview = createProgramCard(AppUpdateRepository.Channel.PREVIEW, cards, paleAccent)
+        programCards[beta.channel] = beta
+        programCards[preview.channel] = preview
+
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(root)
+        dialog.setCancelable(false)
+        dialog.setCanceledOnTouchOutside(false)
+        programDrawer = dialog
+        programDrawerPanel = panel
+
+        val close = { dismissUpdateProgramDrawer() }
+        scrim.setOnClickListener { close() }
+        root.findViewById<View>(R.id.updateProgramClose).setOnClickListener { close() }
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                close()
+                true
+            } else false
+        }
+        dialog.setOnDismissListener {
+            programCards.values.forEach { it.spinner?.cancel() }
+            programCards.clear()
+            programDrawer = null
+            programDrawerPanel = null
+        }
+        beta.checkButton.setOnClickListener {
+            chooseProgramChannel(beta.channel) { runProgramCheck(beta.channel) }
+        }
+        preview.checkButton.setOnClickListener {
+            chooseProgramChannel(preview.channel) { runProgramCheck(preview.channel) }
+        }
+        refreshProgramCards()
+
+        dialog.show()
+        val panelWidth = (resources.displayMetrics.widthPixels - dp(12)).coerceAtLeast(dp(280)).coerceAtMost(dp(440))
+        panel.layoutParams = android.widget.FrameLayout.LayoutParams(
+            panelWidth,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            Gravity.END
+        )
+        PiperAutoFont.apply(root)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setGravity(Gravity.END)
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        panel.post {
+            panel.translationX = panel.width.toFloat()
+            panel.animate().translationX(0f).setDuration(250L).start()
+        }
+    }
+
+    private var programDrawerPanel: View? = null
+
+    private fun dismissUpdateProgramDrawer(after: (() -> Unit)? = null) {
+        val dialog = programDrawer ?: run { after?.invoke(); return }
+        val panel = programDrawerPanel
+        if (panel == null || !dialog.isShowing) {
+            dialog.dismiss()
+            after?.invoke()
+            return
+        }
+        panel.animate().cancel()
+        panel.animate().translationX(panel.width.toFloat()).setDuration(210L).withEndAction {
+            dialog.dismiss()
+            after?.invoke()
+        }.start()
+    }
+
+    private fun createProgramCard(
+        channel: AppUpdateRepository.Channel,
+        container: LinearLayout,
+        paleAccent: Int
+    ): ProgramCardViews {
+        val root = layoutInflater.inflate(R.layout.item_update_program_channel, container, false)
+        container.addView(root)
+        val card = root.findViewById<MaterialCardView>(R.id.programChannelCard)
+        val iconContainer = root.findViewById<View>(R.id.programChannelIconContainer)
+        val icon = root.findViewById<ImageView>(R.id.programChannelIcon)
+        val badge = root.findViewById<View>(R.id.programChannelBadge)
+        val badgeIcon = root.findViewById<ImageView>(R.id.programChannelBadgeIcon)
+        val badgeText = root.findViewById<TextView>(R.id.programChannelBadgeText)
+        val description = root.findViewById<TextView>(R.id.programChannelDescription)
+        val status = root.findViewById<TextView>(R.id.programChannelStatus)
+        val loading = root.findViewById<ImageView>(R.id.programChannelLoading)
+        val checkButton = root.findViewById<MaterialButton>(R.id.programChannelCheckButton)
+        val whatsNew = root.findViewById<TextView>(R.id.programChannelWhatsNew)
+        val accent = PiperModernUi.accentColor(this)
+        val surface = PiperModernUi.surfaceColor(this)
+        card.setCardBackgroundColor(surface)
+        card.strokeColor = PiperModernUi.borderColor(this)
+        card.strokeWidth = dp(1)
+        iconContainer.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(paleAccent)
+            cornerRadius = dp(16).toFloat()
+        }
+        icon.setImageResource(if (channel == AppUpdateRepository.Channel.BETA) R.drawable.icon_beta else R.drawable.update_preview)
+        icon.imageTintList = if (channel == AppUpdateRepository.Channel.BETA) null else ColorStateList.valueOf(accent)
+        badge.background = if (channel == AppUpdateRepository.Channel.BETA) {
+            ContextCompat.getDrawable(this, R.drawable.bg_feature_beta_pill)
+        } else GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(paleAccent)
+            cornerRadius = dp(100).toFloat()
+            setStroke(dp(1), ColorUtils.setAlphaComponent(accent, 65))
+        }
+        badgeIcon.visibility = if (channel == AppUpdateRepository.Channel.BETA) View.VISIBLE else View.GONE
+        if (channel == AppUpdateRepository.Channel.BETA) badgeIcon.setImageResource(R.drawable.icon_beta)
+        badgeText.text = if (channel == AppUpdateRepository.Channel.BETA) "BETA" else "PREVIEW"
+        badgeText.setTextColor(if (channel == AppUpdateRepository.Channel.BETA) Color.rgb(20, 124, 96) else accent)
+        root.findViewById<TextView>(R.id.programChannelTitle).apply {
+            text = if (channel == AppUpdateRepository.Channel.BETA) "Bản Beta" else "Bản Preview / PRE"
             setTextColor(PiperModernUi.textColor(this@AppUpdateActivity))
-            setPadding(dp(14), dp(15), dp(14), dp(15))
-            isClickable = true
-            isFocusable = true
         }
-        lateinit var menu: Dialog
-        option.setOnClickListener {
-            menu.dismiss()
-            showProgramSettings()
+        description.text = if (channel == AppUpdateRepository.Channel.BETA) {
+            "Bản thử nghiệm các tính năng mới; có thể còn lỗi. Kênh này nhận bản ổn định và Beta."
+        } else {
+            "Bản phát triển sớm, có thể chưa ổn định. Kênh này nhận bản ổn định, Beta và Preview."
         }
-        menu = PiperDialog.showCustom(
+        description.setTextColor(PiperModernUi.secondaryTextColor(this))
+        status.setTextColor(PiperModernUi.secondaryTextColor(this))
+        loading.setImageResource(R.drawable.update_load)
+        loading.imageTintList = ColorStateList.valueOf(accent)
+        checkButton.backgroundTintList = ColorStateList.valueOf(accent)
+        checkButton.setTextColor(PiperModernUi.onAccentColor(this))
+        whatsNew.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(paleAccent)
+            cornerRadius = dp(100).toFloat()
+            setStroke(dp(1), ColorUtils.setAlphaComponent(accent, 70))
+        }
+        whatsNew.setTextColor(accent)
+        return ProgramCardViews(channel, root, iconContainer, icon, badge, badgeIcon, badgeText,
+            description, status, loading, checkButton, whatsNew)
+    }
+
+    private fun chooseProgramChannel(channel: AppUpdateRepository.Channel, onReady: () -> Unit) {
+        if (updatePreferences.getBoolean("update_terms_accepted", false)) {
+            onReady()
+            return
+        }
+        requestProgramTerms(channel, onReady)
+    }
+
+    private fun requestProgramTerms(channel: AppUpdateRepository.Channel, onAccepted: () -> Unit) {
+        PiperDialog.showCustom(
             context = this,
-            title = "Cài đặt cập nhật",
-            content = option,
-            positiveLabel = "Đóng",
-            negativeLabel = null,
-            onPositive = { true }
+            title = "Điều khoản ${channelLabel(channel)}",
+            message = "Beta là bản thử nghiệm có thể còn lỗi. Preview / PRE là bản phát triển sớm và có thể kém ổn định hơn. Hãy sao lưu dữ liệu trước khi cài. Nút kiểm tra chỉ tìm bản phát hành thuộc kênh bạn chọn; ứng dụng không tự cài đặt hoặc hạ cấp bản đang dùng.",
+            positiveLabel = "Đồng ý",
+            negativeLabel = "Hủy",
+            onPositive = {
+                updatePreferences.edit().putBoolean("update_terms_accepted", true).apply()
+                onAccepted()
+                true
+            }
         )
     }
 
-    private fun showProgramSettings() {
-        val enabled = updatePreferences.getBoolean("update_program_enabled", false)
-        if (!enabled && !updatePreferences.getBoolean("update_terms_accepted", false)) {
-            PiperDialog.showCustom(
-                context = this,
-                title = "Điều khoản Beta / Preview",
-                message = "Bản thử nghiệm có thể chứa lỗi, gây mất ổn định hoặc không tương thích với thiết bị. Hãy sao lưu dữ liệu trước khi cài. Bạn có thể tắt chương trình bất cứ lúc nào; các bản đang cài sẽ không tự hạ cấp.",
-                positiveLabel = "Đồng ý",
-                negativeLabel = "Hủy",
-                onPositive = {
-                    updatePreferences.edit().putBoolean("update_terms_accepted", true)
-                        .putBoolean("update_program_enabled", true)
-                        .putString("update_channel", AppUpdateRepository.Channel.BETA.name).apply()
-                    checkRelease()
-                    true
+    private fun programSnapshotKey(channel: AppUpdateRepository.Channel) = "program_check_${channel.name.lowercase()}"
+    private fun todayKey() = LocalDate.now().toString()
+
+    private fun releaseToJson(release: AppRelease?): JSONObject? = release?.let {
+        JSONObject().apply {
+            put("tag", it.tag)
+            put("title", it.title)
+            put("description", it.description)
+            put("published", it.published)
+            put("assetUrl", it.assetUrl ?: JSONObject.NULL)
+            put("assetSize", it.assetSize)
+            put("assetDigest", it.assetDigest ?: JSONObject.NULL)
+        }
+    }
+
+    private fun releaseFromJson(json: JSONObject?): AppRelease? = json?.let {
+        AppRelease(
+            tag = it.optString("tag"),
+            title = it.optString("title"),
+            description = it.optString("description"),
+            published = it.optString("published"),
+            assetUrl = it.optString("assetUrl").takeUnless { value -> value.isBlank() || value == "null" },
+            assetSize = it.optLong("assetSize"),
+            assetDigest = it.optString("assetDigest").takeUnless { value -> value.isBlank() || value == "null" }
+        ).takeIf { release -> release.tag.isNotBlank() }
+    }
+
+    private fun saveProgramSnapshot(
+        channel: AppUpdateRepository.Channel,
+        checking: Boolean,
+        found: AppRelease? = null,
+        latest: AppRelease? = null,
+        error: String? = null
+    ) {
+        val snapshot = JSONObject().apply {
+            put("day", todayKey())
+            put("checking", checking)
+            put("found", releaseToJson(found) ?: JSONObject.NULL)
+            put("latest", releaseToJson(latest) ?: JSONObject.NULL)
+            put("error", error ?: JSONObject.NULL)
+        }
+        updatePreferences.edit().putString(programSnapshotKey(channel), snapshot.toString()).apply()
+    }
+
+    private fun readProgramSnapshot(channel: AppUpdateRepository.Channel): ProgramSnapshot? {
+        val raw = updatePreferences.getString(programSnapshotKey(channel), null) ?: return null
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        if (json.optString("day") != todayKey()) return null
+        return ProgramSnapshot(
+            checkedToday = true,
+            checking = json.optBoolean("checking", false),
+            found = if (json.isNull("found")) null else releaseFromJson(json.optJSONObject("found")),
+            latest = if (json.isNull("latest")) null else releaseFromJson(json.optJSONObject("latest")),
+            error = json.optString("error").takeUnless { it.isBlank() || it == "null" }
+        )
+    }
+
+    private fun refreshProgramCards() {
+        programCards.values.forEach { renderProgramCard(it, readProgramSnapshot(it.channel)) }
+    }
+
+    private fun renderProgramCard(card: ProgramCardViews, snapshot: ProgramSnapshot?) {
+        card.spinner?.cancel()
+        card.spinner = null
+        card.loading.visibility = View.GONE
+        card.whatsNew.visibility = View.GONE
+        card.checkButton.isEnabled = true
+        card.checkButton.alpha = 1f
+        card.checkButton.text = "Kiểm tra cập nhật"
+        card.checkButton.setOnClickListener { chooseProgramChannel(card.channel) { runProgramCheck(card.channel) } }
+        when {
+            snapshot == null -> {
+                card.status.text = "Chưa kiểm tra hôm nay."
+            }
+            snapshot.checking -> {
+                val isRunning = card.channel in runningProgramChecks ||
+                    (checking && AppUpdateRepository.selectedChannel(updatePreferences) == card.channel)
+                card.status.text = if (isRunning) {
+                    "Đang kiểm tra. Lượt kiểm tra hôm nay đã được sử dụng."
+                } else {
+                    "Lượt kiểm tra hôm nay đã dùng; kết quả chưa lưu. Hãy kiểm tra lại vào ngày mai."
                 }
-            )
+                card.loading.visibility = if (isRunning) View.VISIBLE else View.GONE
+                card.checkButton.text = if (isRunning) "Đang kiểm tra" else "Đã kiểm tra hôm nay"
+                card.checkButton.isEnabled = false
+                if (isRunning) {
+                    card.spinner = ObjectAnimator.ofFloat(card.loading, View.ROTATION, 0f, 360f).apply {
+                        duration = 850
+                        repeatCount = ObjectAnimator.INFINITE
+                        start()
+                    }
+                }
+            }
+            snapshot.found != null -> {
+                val target = snapshot.found
+                card.status.text = "Có bản mới: ${target.tag}"
+                card.checkButton.text = "Xem chi tiết"
+                card.checkButton.setOnClickListener {
+                    dismissUpdateProgramDrawer {
+                        if (foundReleases.none { it.tag.equals(target.tag, true) }) foundReleases = listOf(target)
+                        selectRelease(target)
+                    }
+                }
+            }
+            snapshot.error != null -> {
+                card.status.text = "Không kiểm tra được hôm nay: ${snapshot.error}"
+                card.checkButton.text = "Đã kiểm tra hôm nay"
+                card.checkButton.isEnabled = false
+                card.checkButton.alpha = 0.72f
+            }
+            snapshot.latest != null -> {
+                val latest = snapshot.latest
+                card.status.text = "Đây là phiên bản mới nhất trong kênh ${channelLabel(card.channel)}."
+                card.checkButton.text = "Đã kiểm tra hôm nay"
+                card.checkButton.isEnabled = false
+                card.checkButton.alpha = 0.72f
+                card.whatsNew.text = "${latest.tag}  ·  Có gì mới"
+                card.whatsNew.visibility = View.VISIBLE
+                card.whatsNew.setOnClickListener { openReleasePage(latest.tag) }
+            }
+            else -> {
+                card.status.text = "Hôm nay chưa có bản phát hành thuộc kênh này."
+                card.checkButton.text = "Đã kiểm tra hôm nay"
+                card.checkButton.isEnabled = false
+                card.checkButton.alpha = 0.72f
+            }
+        }
+    }
+
+    private fun runProgramCheck(channel: AppUpdateRepository.Channel) {
+        val cached = readProgramSnapshot(channel)
+        if (cached != null) {
+            renderProgramCard(programCards.getValue(channel), cached)
             return
         }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(8))
+        saveProgramSnapshot(channel, checking = true)
+        runningProgramChecks += channel
+        refreshProgramCards()
+        lifecycleScope.launch {
+            try {
+                val releases = AppUpdateRepository.releases()
+                foundReleases = releases
+                val current = AppVersion.name(this@AppUpdateActivity)
+                val found = if (AppUpdateRepository.needsRequiredMigration(current)) {
+                    AppUpdateRepository.requiredMigrationRelease(releases, current)
+                } else AppUpdateRepository.nextRelease(releases, current, channel)
+                val latest = releases.lastOrNull { AppUpdateRepository.isEligible(it.tag, channel) }
+                saveProgramSnapshot(channel, checking = false, found = found, latest = latest)
+            } catch (error: Exception) {
+                saveProgramSnapshot(channel, checking = false, error = error.message ?: "Lỗi kết nối")
+            } finally {
+                runningProgramChecks -= channel
+            }
+            refreshProgramCards()
         }
-        val toggle = Switch(this).apply {
-            text = "Cập nhật các bản thử nghiệm (Beta/Preview)"
-            isChecked = enabled
-            setTextColor(PiperModernUi.textColor(this@AppUpdateActivity))
-        }
-        root.addView(toggle)
-        val choices = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
-        val beta = RadioButton(this).apply { text = "Bản thử nghiệm (BETA)"; id = View.generateViewId() }
-        val preview = RadioButton(this).apply { text = "Bản DEV (PREVIEW) · có thể không ổn định"; id = View.generateViewId() }
-        choices.addView(beta); choices.addView(preview)
-        root.addView(choices)
-        val currentChannel = AppUpdateRepository.selectedChannel(updatePreferences)
-        choices.check(if (currentChannel == AppUpdateRepository.Channel.PREVIEW) preview.id else beta.id)
-        fun applyEnabledState() {
-            beta.isEnabled = toggle.isChecked
-            preview.isEnabled = toggle.isChecked
-            beta.alpha = if (toggle.isChecked) 1f else 0.45f
-            preview.alpha = if (toggle.isChecked) 1f else 0.45f
-        }
-        applyEnabledState()
-        lateinit var dialog: Dialog
-        dialog = PiperDialog.showCustom(
-            context = this,
-            title = "Chương trình Beta / Preview",
-            content = root,
-            positiveLabel = "Đóng",
-            negativeLabel = null,
-            onPositive = { true }
-        )
-        toggle.setOnCheckedChangeListener { _, checked ->
-            if (checked) {
-                if (!updatePreferences.getBoolean("update_terms_accepted", false)) {
-                    toggle.isChecked = false
-                    PiperDialog.showCustom(
-                        context = this,
-                        title = "Điều khoản Beta / Preview",
-                        message = "Bản thử nghiệm có thể chứa lỗi, gây mất ổn định hoặc không tương thích với thiết bị. Hãy sao lưu dữ liệu trước khi cài.",
-                        positiveLabel = "Đồng ý",
-                        negativeLabel = "Hủy",
-                        onPositive = {
-                            updatePreferences.edit().putBoolean("update_terms_accepted", true)
-                                .putBoolean("update_program_enabled", true)
-                                .putString("update_channel", AppUpdateRepository.Channel.BETA.name).apply()
-                            dialog.dismiss(); checkRelease()
-                            true
-                        }
-                    )
+    }
+
+    private fun openReleasePage(tag: String) {
+        val uri = Uri.parse("https://github.com/Phi574/PiperOSTool-Android/releases/tag/${Uri.encode(tag)}")
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            .onFailure { showError("Không mở được trang GitHub Releases: ${it.message}") }
+    }
+
+    private fun renderUpdateSnapshot(channel: AppUpdateRepository.Channel, snapshot: ProgramSnapshot) {
+        setRefreshLoading(false)
+        otherReleases.visibility = View.GONE
+        cancel.visibility = View.GONE
+        deleteDownloaded.visibility = View.GONE
+        progress.visibility = View.GONE
+        progressArtwork.visibility = View.GONE
+        when {
+            snapshot.checking -> {
+                val isRunning = channel in runningProgramChecks || checking
+                headline.text = if (isRunning) "Đang kiểm tra ${channelLabel(channel)}" else "Đã dùng lượt kiểm tra hôm nay"
+                published.text = "Lượt kiểm tra hôm nay đã được sử dụng"
+                description.text = if (isRunning) {
+                    "Đang lấy danh sách phát hành. Hãy mở lại trang cập nhật sau ít phút để xem kết quả."
                 } else {
-                    val editor = updatePreferences.edit().putBoolean("update_program_enabled", true)
-                    if (AppUpdateRepository.selectedChannel(updatePreferences) == AppUpdateRepository.Channel.STABLE) {
-                        editor.putString("update_channel", AppUpdateRepository.Channel.BETA.name)
-                    }
-                    editor.apply()
-                    applyEnabledState()
+                    "Kết quả lần kiểm tra hôm nay chưa được lưu. Hãy thử lại vào ngày mai."
                 }
-            } else {
-                val isNonStableInstalled = AppUpdateRepository.channel(AppVersion.name(this)) != AppUpdateRepository.Channel.STABLE
-                val confirm = {
-                    updatePreferences.edit().putBoolean("update_program_enabled", false)
-                        .putString("update_channel", AppUpdateRepository.Channel.STABLE.name).apply()
-                    applyEnabledState(); checkRelease()
-                }
-                if (isNonStableInstalled) PiperDialog.showCustom(
-                    context = this,
-                    title = "Thoát chương trình Beta / Preview?",
-                    message = "Bạn đang dùng bản thử nghiệm. Nếu tắt, các lần kiểm tra sau chỉ đề xuất bản ổn định chính thức; ứng dụng hiện tại không bị gỡ hoặc hạ cấp.",
-                    positiveLabel = "Tắt chương trình",
-                    negativeLabel = "Tiếp tục tham gia",
-                    onPositive = { confirm(); true },
-                    onNegative = { toggle.isChecked = true }
-                )
-                else confirm()
+                status.text = if (isRunning) "Đang kiểm tra" else "Chưa có kết quả lưu cho hôm nay"
+                release = null
+                action.visibility = View.GONE
+            }
+            snapshot.found != null -> {
+                val target = snapshot.found
+                release = target
+                headline.text = target.title
+                published.text = "GitHub Releases · ${target.tag} · ${target.published}"
+                description.text = readableNotes(target.description)
+                status.text = if (target.assetUrl == null) "${target.tag} chưa có APK để cài" else "Bản cập nhật ${target.tag} · ${channelLabel(channel)}"
+                if (target.assetUrl == null) action.visibility = View.GONE else showSavedDownload(target)
+            }
+            snapshot.error != null -> {
+                headline.text = "Không kiểm tra được bản phát hành"
+                published.text = "${channelLabel(channel)} · đã dùng lượt kiểm tra hôm nay"
+                description.text = "Kiểm tra kết nối mạng rồi thử lại vào ngày mai."
+                status.text = snapshot.error
+                release = null
+                action.visibility = View.GONE
+            }
+            else -> {
+                val latest = snapshot.latest
+                release = null
+                headline.text = "PiperOS Tool ${AppVersion.name(this)}"
+                published.text = latest?.let { "${channelLabel(channel)} · bản mới nhất ${it.tag}" }.orEmpty()
+                description.text = latest?.let { readableNotes(it.description) } ?: "Chưa có bản phát hành cho kênh này."
+                status.text = "Đây là phiên bản mới nhất trong kênh ${channelLabel(channel)}"
+                action.visibility = View.GONE
             }
         }
-        choices.setOnCheckedChangeListener { _, checkedId ->
-            if (toggle.isChecked) {
-                val selected = if (checkedId == preview.id) AppUpdateRepository.Channel.PREVIEW else AppUpdateRepository.Channel.BETA
-                updatePreferences.edit().putString("update_channel", selected.name).apply()
-                checkRelease()
-            }
-        }
-        dialog.show()
+        refreshProgramCards()
     }
 
     private fun showOtherReleases() {
@@ -572,8 +936,15 @@ class AppUpdateActivity : AppCompatActivity() {
         headline.text = selected.title
         published.text = "GitHub Releases · ${selected.tag} · ${selected.published}"
         description.text = readableNotes(selected.description)
-        status.text = "Đã chọn cập nhật lên ${selected.tag}"
-        showSavedDownload(selected)
+        if (selected.assetUrl == null) {
+            status.text = "Bản ${selected.tag} chưa có APK để tải xuống"
+            action.visibility = View.GONE
+            cancel.visibility = View.GONE
+            deleteDownloaded.visibility = View.GONE
+        } else {
+            status.text = "Đã chọn cập nhật lên ${selected.tag}"
+            showSavedDownload(selected)
+        }
     }
 
     private fun showInstallConfirmation(target: AppRelease) {

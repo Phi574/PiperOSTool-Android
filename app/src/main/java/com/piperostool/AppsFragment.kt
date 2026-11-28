@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -27,6 +28,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -34,6 +36,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -73,6 +76,9 @@ class AppsFragment : Fragment() {
     private lateinit var tabUser: TextView
     private lateinit var tabSystem: TextView
     private lateinit var tabDisabled: TextView
+    private lateinit var filterSelector: FrameLayout
+    private lateinit var filterOptions: LinearLayout
+    private lateinit var filterIndicator: View
 
     private lateinit var universalAdapter: UniversalAppAdapter
     private var allApps = listOf<AppInfoModel>()
@@ -128,9 +134,14 @@ class AppsFragment : Fragment() {
         tvAppsVisibleCount = view.findViewById(R.id.tvAppsVisibleCount)
         forceAccessSwitch = view.findViewById(R.id.switchForceAccess)
         tvForceAccessSummary = view.findViewById(R.id.tvForceAccessSummary)
+        filterSelector = view.findViewById(R.id.appsFilterSurface)
+        filterOptions = view.findViewById(R.id.appsFilterOptions)
+        filterIndicator = view.findViewById(R.id.appsFilterIndicator)
         tabUser = view.findViewById(R.id.tabUser)
         tabSystem = view.findViewById(R.id.tabSystem)
         tabDisabled = view.findViewById(R.id.tabDisabled)
+        listOf(filterSelector, filterOptions, filterIndicator, tabUser, tabSystem, tabDisabled)
+            .forEach { it.setTag(R.id.piper_preserve_modern_colors, true) }
 
         // Keep the search glyph compact; the source asset has a large
         // intrinsic size and otherwise renders as a white streak in EditText.
@@ -206,11 +217,13 @@ class AppsFragment : Fragment() {
         // Apply the selected surface style to the fragment immediately;
         // RecyclerView items are styled again when they are rebound below.
         PiperModernUi.apply(view)
+        renderFilterSelector(animate = false)
     }
 
     override fun onResume() {
         super.onResume()
         if (::forceAccessSwitch.isInitialized) syncForceAccessSwitch()
+        if (::filterSelector.isInitialized) renderFilterSelector(animate = false)
     }
 
     private fun setupForceAccessToggle(root: View) {
@@ -326,13 +339,67 @@ class AppsFragment : Fragment() {
     }
 
     private fun switchTab(tabIndex: Int) {
+        if (tabIndex !in 0..2) return
         currentTabFilter = tabIndex
-        val active = PiperModernUi.accentColor(requireContext())
-        val inactive = PiperModernUi.textColor(requireContext())
-        tabUser.setTextColor(if (tabIndex == 0) active else inactive)
-        tabSystem.setTextColor(if (tabIndex == 1) active else inactive)
-        tabDisabled.setTextColor(if (tabIndex == 2) active else inactive)
+        renderFilterSelector(animate = true)
         applyFilters()
+    }
+
+    /** Sliding three-way selector styled like the theme control in Settings. */
+    private fun renderFilterSelector(animate: Boolean) {
+        if (!isAdded || !::filterSelector.isInitialized) return
+        val context = requireContext()
+        val accent = PiperModernUi.accentColor(context)
+        val surface = PiperModernUi.surfaceColor(context)
+        val secondary = PiperModernUi.secondaryTextColor(context)
+        filterSelector.background = filterSelectorShape(
+            ColorUtils.blendARGB(surface, accent, 0.045f),
+            ColorUtils.setAlphaComponent(accent, 34),
+            dp(context, 22).toFloat()
+        )
+        filterIndicator.background = filterSelectorShape(
+            surface,
+            ColorUtils.setAlphaComponent(accent, 45),
+            dp(context, 18).toFloat()
+        )
+        val tabs = listOf(tabUser, tabSystem, tabDisabled)
+        tabs.forEachIndexed { index, tab ->
+            val selected = index == currentTabFilter
+            tab.setTextColor(if (selected) accent else secondary)
+            tab.setTypeface(tab.typeface, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        }
+        filterSelector.post {
+            if (!isAdded || filterOptions.width <= 0 || filterOptions.height <= 0) return@post
+            val rowWidth = (filterOptions.width - filterOptions.paddingLeft - filterOptions.paddingRight) / 3
+            val rowHeight = filterOptions.height - filterOptions.paddingTop - filterOptions.paddingBottom
+            if (rowWidth <= 0 || rowHeight <= 0) return@post
+            val inset = dp(context, 2)
+            filterIndicator.layoutParams = (filterIndicator.layoutParams as FrameLayout.LayoutParams).apply {
+                width = rowWidth - inset * 2
+                height = rowHeight - inset * 2
+                gravity = Gravity.TOP or Gravity.START
+                leftMargin = filterOptions.paddingLeft + inset
+                topMargin = filterOptions.paddingTop + inset
+            }
+            val targetX = (rowWidth * currentTabFilter).toFloat()
+            if (animate) {
+                filterIndicator.animate().cancel()
+                filterIndicator.animate()
+                    .translationX(targetX)
+                    .setDuration(280L)
+                    .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                    .start()
+            } else {
+                filterIndicator.translationX = targetX
+            }
+        }
+    }
+
+    private fun filterSelectorShape(fill: Int, stroke: Int, radius: Float) = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        setColor(fill)
+        cornerRadius = radius
+        setStroke(dp(requireContext(), 1), stroke)
     }
 
     private fun applyFilters() {

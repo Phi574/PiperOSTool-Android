@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.9.5.PRE — Bản xem trước
+- Sửa luồng backup tệp trong APK Editor: nếu Android hoặc ROM từ chối khởi chạy dịch vụ backup nền, ứng dụng tiếp tục sao lưu ngay trong màn hình với tiến trình thay vì văng.
+- Sửa Wireless ADB trên Android mới: mở quyền truy cập TLS key exporter mà thư viện ghép đôi cần; chuyển lỗi Conscrypt còn sót lại thành thông báo dễ hiểu.
+- Làm mới Chủ đề với selector trượt Hệ thống/Sáng/Tối, bảng màu nhấn và chuyển màu mượt mà không khởi động lại màn hình.
+- Đồng bộ selector và màu nhấn cho các tab Home/Beta/Ứng dụng, PiperOS View Remote, Chiếu màn hình Apple và Fake Map GPS; bổ sung khung icon màu nhấn cho các công cụ.
+- Cải tiến trang cập nhật với bảng chọn kênh BETA/PREVIEW, trạng thái kiểm tra và giới hạn kiểm tra hằng ngày; bổ sung thông tin sơ đồ chữ ký APK v1/v2/v3.
+- Cải thiện giao diện PiperOS 2FA, trình duyệt và trình quản lý tệp; thêm trạng thái tải cache tài khoản 2FA để dùng lại khi mở ứng dụng.
+- Nâng versionCode lên 113.
+
 ## 3.9.4.PRE — Bản xem trước
 - Chia Home thành các nhóm App, Game và Tiện ích; chuyển PiperOS View Remote và PiperOS ADB vào nhóm Tiện ích.
 - Thêm các tab App, Game và Tiện ích trong Beta; nhóm Game và Tiện ích có trạng thái riêng.

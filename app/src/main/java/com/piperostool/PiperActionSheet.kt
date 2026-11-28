@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -20,6 +21,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.text.Editable
 import android.text.TextWatcher
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
@@ -28,6 +30,7 @@ data class PiperSheetAction(
     val label: String,
     val subtitle: String? = null,
     val icon: Int,
+    val accentIconLayout: Boolean = false,
     val onClick: () -> Unit
 )
 
@@ -413,12 +416,37 @@ object PiperActionSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(context, 8) }
-            addView(ImageView(context).apply {
-                setImageResource(action.icon)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                imageTintList = ColorStateList.valueOf(PiperModernUi.accentColor(context))
-                setPadding(dp(context, 3), dp(context, 3), dp(context, 3), dp(context, 3))
-            }, LinearLayout.LayoutParams(dp(context, 30), dp(context, 30)))
+            if (action.accentIconLayout) {
+                val accent = PiperModernUi.accentColor(context)
+                val surface = PiperModernUi.surfaceColor(context)
+                val paleAccent = ColorUtils.blendARGB(
+                    surface,
+                    accent,
+                    if (PiperModernUi.isDark(context)) 0.24f else 0.12f
+                )
+                addView(FrameLayout(context).apply {
+                    setTag(R.id.piper_preserve_modern_colors, true)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        setColor(paleAccent)
+                        cornerRadius = dp(context, 16).toFloat()
+                        setStroke(dp(context, 1), ColorUtils.setAlphaComponent(accent, 58))
+                    }
+                    addView(ImageView(context).apply {
+                        setTag(R.id.piper_preserve_modern_colors, true)
+                        setImageResource(action.icon)
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                        imageTintList = ColorStateList.valueOf(accent)
+                    }, FrameLayout.LayoutParams(dp(context, 22), dp(context, 22), Gravity.CENTER))
+                }, LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)))
+            } else {
+                addView(ImageView(context).apply {
+                    setImageResource(action.icon)
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    imageTintList = ColorStateList.valueOf(PiperModernUi.accentColor(context))
+                    setPadding(dp(context, 3), dp(context, 3), dp(context, 3), dp(context, 3))
+                }, LinearLayout.LayoutParams(dp(context, 30), dp(context, 30)))
+            }
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(context, 14), 0, 0, 0)

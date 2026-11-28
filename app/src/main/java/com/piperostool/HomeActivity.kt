@@ -3,7 +3,7 @@ package com.piperostool
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Bundle
@@ -89,6 +89,7 @@ class HomeActivity : AppCompatActivity() {
             replaceFragment(fragmentForTab(currentTab))
         }
         updateTabUI(currentTab)
+        refreshThemeDependentChrome()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -100,6 +101,7 @@ class HomeActivity : AppCompatActivity() {
         super.onResume()
 
         updateTabUI(currentTab)
+        refreshThemeDependentChrome()
     }
 
     override fun onStart() {
@@ -138,6 +140,15 @@ class HomeActivity : AppCompatActivity() {
     private fun updateScreenHeader(selectedIndex: Int) {
         val title = findViewById<TextView>(R.id.homeScreenTitle)
         val summary = findViewById<TextView>(R.id.homeScreenSummary)
+        val headerIcon = findViewById<ImageView>(R.id.homeScreenIcon)
+        val headerIconResource = when (selectedIndex) {
+            1 -> R.drawable.icon_beta
+            2 -> R.drawable.apps
+            3 -> R.drawable.settings
+            4 -> R.drawable.devices
+            else -> R.drawable.home
+        }
+        headerIcon.setImageResource(headerIconResource)
 
         when (selectedIndex) {
             1 -> {
@@ -164,6 +175,7 @@ class HomeActivity : AppCompatActivity() {
                 summary.setText(R.string.home_screen_summary)
             }
         }
+        headerIcon.contentDescription = title.text
     }
     private fun handleAccountState(state: AccountSessionState) {
         if (leavingForAccountState) return
@@ -280,15 +292,6 @@ class HomeActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.homeWindowSupport).setOnClickListener {
             closeWindowDrawer { openSupport() }
-        }
-        findViewById<View>(R.id.homeWindowV4Notice).setOnClickListener {
-            PiperDialog.showMessage(
-                context = this,
-                title = getString(R.string.window_v4_notice_title),
-                message = getString(R.string.window_v4_notice_detail),
-                icon = R.drawable.speaker,
-                positiveLabel = getString(R.string.dismiss)
-            )
         }
         findViewById<View>(R.id.btnHomeWindowLogout).setOnClickListener {
             closeWindowDrawer { confirmLogout() }
@@ -704,10 +707,8 @@ class HomeActivity : AppCompatActivity() {
 
     private fun updateTabUI(selectedIndex: Int) {
         updateScreenHeader(selectedIndex)
-        val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val activeColorCode = Color.parseColor(if (dark) "#8DD7FF" else "#156A9A")
-        val unselectedColor = Color.parseColor(if (dark) "#A2B0BC" else "#8D98A1")
+        val activeColorCode = PiperModernUi.accentColor(this)
+        val unselectedColor = PiperModernUi.secondaryTextColor(this)
 
         for (i in listIcons.indices) {
             if (i == selectedIndex) {
@@ -719,6 +720,29 @@ class HomeActivity : AppCompatActivity() {
                 listTexts[i].setTextColor(unselectedColor)
                 listTexts[i].setTypeface(listTexts[i].typeface, Typeface.NORMAL)
             }
+        }
+    }
+
+    /** Repaints the activity-owned chrome from PiperOS's selected palette without recreating the page. */
+    fun refreshThemeDependentChrome() {
+        if (isFinishing || isDestroyed) return
+        val surface = PiperModernUi.surfaceColor(this)
+        val border = PiperModernUi.borderColor(this)
+        val accent = PiperModernUi.accentColor(this)
+        val density = resources.displayMetrics.density
+
+        findViewById<View>(R.id.bottomNavCard)?.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(surface)
+            cornerRadius = 24f * density
+            setStroke(density.toInt().coerceAtLeast(1), border)
+        }
+        findViewById<android.widget.ImageButton>(R.id.btnHomeWindow)?.apply {
+            background = null
+            imageTintList = ColorStateList.valueOf(accent)
+        }
+        if (::listIcons.isInitialized && ::listTexts.isInitialized) {
+            updateTabUI(currentTab)
         }
     }
 

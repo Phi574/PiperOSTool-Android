@@ -141,74 +141,101 @@
                 android:paddingEnd="14dp"
                 android:paddingBottom="16dp"
                 >
-                <com.google.android.material.button.MaterialButtonToggleGroup
+                <FrameLayout
                     android:id="@+id/fakeMapModeGroup"
                     android:layout_width="match_parent"
                     android:layout_height="42dp"
-                    app:checkedButton="@id/btnModeFixed"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-                    <com.google.android.material.button.MaterialButton
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <View
+                        android:id="@+id/fakeMapModeIndicator"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_gravity="top|start" />
+                    <LinearLayout
+                        android:id="@+id/fakeMapModeOptions"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal"
+                        android:padding="3dp">
+                    <TextView
                         android:id="@+id/btnModeFixed"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="match_parent"
                         android:layout_weight="1"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
                         android:text="@string/fake_map_fixed"
-                        android:textColor="@color/white"
-                        android:textSize="12sp"
-                        app:strokeColor="#668DFFB0" />
-                    <com.google.android.material.button.MaterialButton
+                        android:textSize="12sp" />
+                    <TextView
                         android:id="@+id/btnModeRoute"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="match_parent"
                         android:layout_weight="1"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
                         android:text="@string/fake_map_route"
-                        android:textColor="@color/white"
-                        android:textSize="12sp"
-                        app:strokeColor="#668DFFB0" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-                <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:textSize="12sp" />
+                    </LinearLayout>
+                </FrameLayout>
+                <FrameLayout
                     android:id="@+id/fakeMapPointGroup"
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
+                    android:layout_height="46dp"
                     android:layout_marginTop="8dp"
                     android:visibility="gone"
-                    app:checkedButton="@id/btnPickStart"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-                    <com.google.android.material.button.MaterialButton
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <View
+                        android:id="@+id/fakeMapPointIndicator"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_gravity="top|start" />
+                    <LinearLayout
+                        android:id="@+id/fakeMapPointOptions"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal"
+                        android:padding="3dp">
+                    <TextView
                         android:id="@+id/btnPickStart"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="match_parent"
                         android:layout_weight="1"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
                         android:text="@string/fake_map_pick_start"
-                        android:textColor="@color/white"
-                        android:textSize="11sp"
-                        app:strokeColor="#55FFFFFF" />
-                    <com.google.android.material.button.MaterialButton
+                        android:textSize="11sp" />
+                    <TextView
                         android:id="@+id/btnPickEnd"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="match_parent"
                         android:layout_weight="1"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
                         android:text="@string/fake_map_pick_end"
-                        android:textColor="@color/white"
-                        android:textSize="11sp"
-                        app:strokeColor="#55FFFFFF" />
-                    <com.google.android.material.button.MaterialButton
+                        android:textSize="11sp" />
+                    <TextView
                         android:id="@+id/btnPickWaypoint"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="match_parent"
                         android:layout_weight="1"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
                         android:text="ĐIỂM QUA"
-                        android:textColor="@color/white"
-                        android:textSize="10sp"
-                        app:strokeColor="#55FFFFFF" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                        android:textSize="10sp" />
+                    </LinearLayout>
+                </FrameLayout>
                 <LinearLayout
                     android:id="@+id/fakeMapWaypointActions"
                     android:layout_width="match_parent"
@@ -234,63 +261,79 @@
                         android:textColor="#FFD37D"
                         android:textSize="10sp" />
                 </LinearLayout>
-                <HorizontalScrollView
+                <FrameLayout
                     android:id="@+id/fakeMapTravelScroll"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="52dp"
                     android:layout_marginTop="8dp"
-                    android:overScrollMode="never"
-                    android:scrollbars="none"
-                    android:visibility="gone">
-                    <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:visibility="gone"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <FrameLayout
                         android:id="@+id/fakeMapTravelGroup"
-                        android:layout_width="wrap_content"
-                        android:layout_height="42dp"
-                        app:checkedButton="@id/btnTravelMotorbike"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-                        <com.google.android.material.button.MaterialButton
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_gravity="center_vertical"
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+                        <View
+                            android:id="@+id/fakeMapTravelIndicator"
+                            android:layout_width="0dp"
+                            android:layout_height="0dp"
+                            android:layout_gravity="top|start" />
+                        <LinearLayout
+                            android:id="@+id/fakeMapTravelOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:orientation="horizontal"
+                            android:padding="3dp">
+                        <TextView
                             android:id="@+id/btnTravelWalk"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="42dp"
-                            android:minWidth="80dp"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
                             android:text="@string/fake_map_walk"
-                            android:textColor="@color/white"
-                            android:textSize="11sp"
-                            app:strokeColor="#55FFFFFF" />
-                        <com.google.android.material.button.MaterialButton
+                            android:textSize="11sp" />
+                        <TextView
                             android:id="@+id/btnTravelMotorbike"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="42dp"
-                            android:minWidth="80dp"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
                             android:text="@string/fake_map_motorbike"
-                            android:textColor="@color/white"
-                            android:textSize="11sp"
-                            app:strokeColor="#55FFFFFF" />
-                        <com.google.android.material.button.MaterialButton
+                            android:textSize="11sp" />
+                        <TextView
                             android:id="@+id/btnTravelCar"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="42dp"
-                            android:minWidth="80dp"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
                             android:text="@string/fake_map_car"
-                            android:textColor="@color/white"
-                            android:textSize="11sp"
-                            app:strokeColor="#55FFFFFF" />
-                        <com.google.android.material.button.MaterialButton
+                            android:textSize="11sp" />
+                        <TextView
                             android:id="@+id/btnTravelPlane"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="42dp"
-                            android:minWidth="80dp"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
                             android:text="@string/fake_map_plane"
-                            android:textColor="@color/white"
-                            android:textSize="11sp"
-                            app:strokeColor="#55FFFFFF" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-                </HorizontalScrollView>
+                            android:textSize="11sp" />
+                        </LinearLayout>
+                    </FrameLayout>
+                </FrameLayout>
                 <TextView
                     android:id="@+id/fakeMapSpeedLabel"
                     android:layout_width="match_parent"

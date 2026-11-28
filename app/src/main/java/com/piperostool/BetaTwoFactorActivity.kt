@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -30,6 +32,8 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -43,6 +47,10 @@ import java.util.UUID
 
 /** TOTP authenticator for third-party services, synced to the signed-in Firebase account. */
 class BetaTwoFactorActivity : AppCompatActivity() {
+    companion object {
+        private const val TOKEN_CACHE_KEY = "latest_accounts_v1"
+    }
+
     private data class Token(
         val id: String,
         val label: String,
@@ -161,33 +169,167 @@ class BetaTwoFactorActivity : AppCompatActivity() {
             status.text = "Hãy đăng nhập PiperOS để đồng bộ tài khoản 2FA."
             addBubble.isEnabled = false
         } else {
+            restoreCachedTokens()
             listener = firestore.collection("users").document(uid).collection("totpAccounts")
-                .addSnapshotListener { snapshot, error ->
+                .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                     if (error != null) {
-                        status.text = "Không tải được tài khoản 2FA: ${error.localizedMessage}"
+                        status.text = syncFailureMessage(error)
                         return@addSnapshotListener
                     }
-                    tokens.clear()
-                    snapshot?.documents?.forEach { doc ->
-                        val secret = doc.getString("secret") ?: return@forEach
-                        val label = doc.getString("label") ?: "Tài khoản 2FA"
-                        tokens += Token(
-                            id = doc.id,
-                            label = label,
-                            secret = secret,
-                            algorithm = doc.getString("algorithm") ?: "SHA1",
-                            digits = doc.getLong("digits")?.toInt() ?: 6,
-                            period = doc.getLong("period")?.toInt() ?: 30,
-                            autoRefresh = doc.getBoolean("autoRefresh") ?: true,
-                            type = doc.getString("type") ?: "TOTP",
-                            counter = doc.getLong("counter") ?: 0L
-                        )
+                    val result = snapshot ?: run {
+                        status.text = syncFailureMessage(null)
+                        return@addSnapshotListener
                     }
-                    status.text = if (tokens.isEmpty()) "Chưa có tài khoản 2FA. Nhấn + để thêm." else "${tokens.size} tài khoản · đã đồng bộ với Firebase"
-                    renderTokens()
+                    if (result.metadata.isFromCache) {
+                        status.text = cachedSyncMessage()
+                        return@addSnapshotListener
+                    }
+
+                    // A server-confirmed snapshot is authoritative: this also removes cached
+                    // accounts that were deleted from Firestore while the device was offline.
+                    val latest = result.documents.mapNotNull(::tokenFromDocument)
+                    val changed = tokens.sortedBy { it.id } != latest.sortedBy { it.id }
+                    if (changed) {
+                        tokens.clear()
+                        tokens.addAll(latest)
+                        persistTokenCache()
+                        renderTokens()
+                    } else if (!hasTokenCache()) {
+                        persistTokenCache()
+                    }
+                    status.text = if (tokens.isEmpty()) {
+                        "Chưa có tài khoản 2FA. Nhấn + để thêm. Đã xác nhận với Firebase."
+                    } else {
+                        "${tokens.size} tài khoản · đã đồng bộ với Firebase"
+                    }
                 }
         }
     }
+
+    private fun restoreCachedTokens() {
+        val cached = runCatching {
+            AccountDataScope.preferences(this, "PiperTwoFactorCache")
+                .getString(TOKEN_CACHE_KEY, null)
+        }.getOrNull() ?: return
+        runCatching { parseCachedTokens(cached) }
+            .onSuccess { restored ->
+                tokens.clear()
+                tokens.addAll(restored)
+                status.text = cachedSyncMessage()
+                renderTokens()
+            }
+            .onFailure {
+                status.text = "Bản sao 2FA trên thiết bị không đọc được; đang chờ đồng bộ Firebase."
+            }
+    }
+
+    private fun hasTokenCache(): Boolean = runCatching {
+        AccountDataScope.preferences(this, "PiperTwoFactorCache").contains(TOKEN_CACHE_KEY)
+    }.getOrDefault(false)
+
+    /** Stores only the latest account set. AccountDataScope encrypts values with Android Keystore. */
+    private fun persistTokenCache() {
+        runCatching {
+            val array = JSONArray().apply {
+                tokens.forEach { token ->
+                    put(JSONObject()
+                        .put("id", token.id)
+                        .put("label", token.label)
+                        .put("secret", token.secret)
+                        .put("algorithm", token.algorithm)
+                        .put("digits", token.digits)
+                        .put("period", token.period)
+                        .put("autoRefresh", token.autoRefresh)
+                        .put("type", token.type)
+                        .put("counter", token.counter))
+                }
+            }
+            val value = JSONObject().put("format", "piperos-2fa-cache").put("version", 1).put("accounts", array).toString()
+            check(AccountDataScope.preferences(this, "PiperTwoFactorCache").edit()
+                .putString(TOKEN_CACHE_KEY, value).commit())
+        }.onFailure {
+            android.util.Log.w("PiperOS2FA", "Could not store encrypted account cache", it)
+        }
+    }
+
+    private fun parseCachedTokens(source: String): List<Token> {
+        val root = JSONObject(source)
+        require(root.optString("format") == "piperos-2fa-cache" && root.optInt("version") == 1)
+        val accounts = root.optJSONArray("accounts") ?: error("Thiếu danh sách tài khoản")
+        require(accounts.length() <= 500)
+        return (0 until accounts.length()).map { index ->
+            val item = accounts.getJSONObject(index)
+            val token = Token(
+                id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
+                label = item.optString("label").trim(),
+                secret = item.optString("secret").uppercase().replace(Regex("[\\s-]"), ""),
+                algorithm = item.optString("algorithm", "SHA1"),
+                digits = item.optInt("digits", 6),
+                period = item.optInt("period", 30),
+                autoRefresh = item.optBoolean("autoRefresh", true),
+                type = item.optString("type", "TOTP"),
+                counter = item.optLong("counter", 0L)
+            )
+            require(token.label.isNotBlank() && token.secret.matches(Regex("[A-Z2-7]+=*"))) { "Dữ liệu tài khoản ${index + 1} không hợp lệ" }
+            require(token.algorithm in setOf("SHA1", "SHA256", "SHA512") && token.digits in 5..8 &&
+                token.period in 15..120 && token.type in setOf("TOTP", "HOTP", "STEAM") && token.counter >= 0) {
+                "Thông số tài khoản ${index + 1} không hợp lệ"
+            }
+            token
+        }
+    }
+
+    private fun tokenFromDocument(doc: com.google.firebase.firestore.DocumentSnapshot): Token? = runCatching {
+        val secret = doc.getString("secret") ?: return null
+        Token(
+            id = doc.id,
+            label = doc.getString("label") ?: "Tài khoản 2FA",
+            secret = secret,
+            algorithm = doc.getString("algorithm") ?: "SHA1",
+            digits = doc.getLong("digits")?.toInt() ?: 6,
+            period = doc.getLong("period")?.toInt() ?: 30,
+            autoRefresh = doc.getBoolean("autoRefresh") ?: true,
+            type = doc.getString("type") ?: "TOTP",
+            counter = doc.getLong("counter") ?: 0L
+        )
+    }.getOrNull()
+
+    private fun cachedSyncMessage(): String {
+        val reason = if (hasInternetConnection()) {
+            "Firebase chưa xác nhận dữ liệu mới từ máy chủ."
+        } else {
+            "Thiết bị không có kết nối Internet."
+        }
+        return if (tokens.isEmpty()) {
+            "$reason Chưa có bản sao 2FA trên thiết bị; hãy kết nối mạng để đồng bộ lần đầu."
+        } else {
+            "$reason Đang dùng ${tokens.size} tài khoản trong bản sao mới nhất đã lưu an toàn."
+        }
+    }
+
+    private fun syncFailureMessage(error: Exception?): String {
+        val reason = when ((error as? FirebaseFirestoreException)?.code) {
+            FirebaseFirestoreException.Code.UNAVAILABLE -> "Firebase không truy cập được; có thể mạng bị ngắt hoặc dịch vụ tạm thời không phản hồi."
+            FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Firebase từ chối quyền đọc dữ liệu 2FA; hãy kiểm tra quyền tài khoản hoặc Firestore Rules."
+            FirebaseFirestoreException.Code.UNAUTHENTICATED -> "Phiên đăng nhập Firebase đã hết hạn; hãy đăng nhập lại."
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> "Firebase phản hồi quá thời gian chờ."
+            FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> "Firebase đang giới hạn yêu cầu; hãy thử lại sau."
+            else -> error?.localizedMessage?.takeIf { it.isNotBlank() } ?: cachedSyncMessage()
+        }
+        val detail = error?.localizedMessage?.takeIf { it.isNotBlank() && it != reason }
+        val cacheState = if (tokens.isEmpty()) {
+            "Chưa có bản sao trên máy nên danh sách sẽ trống cho tới khi đồng bộ thành công."
+        } else {
+            "Vẫn giữ ${tokens.size} tài khoản trong bản sao mới nhất đã lưu."
+        }
+        return "Không thể đồng bộ tới Firebase: $reason ${detail?.let { "Chi tiết: $it. " }.orEmpty()}$cacheState"
+    }
+
+    private fun hasInternetConnection(): Boolean = runCatching {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.activeNetwork ?: return false
+        manager.getNetworkCapabilities(network)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(false)
 
     override fun onResume() { super.onResume(); handler.removeCallbacks(ticker); handler.post(ticker) }
     override fun onPause() { handler.removeCallbacks(ticker); super.onPause() }
@@ -500,6 +642,12 @@ class BetaTwoFactorActivity : AppCompatActivity() {
             if (index >= batches.size) {
                 loading = false
                 addBubble.isEnabled = true
+                imported.forEach { token ->
+                    tokens.removeAll { it.id == token.id }
+                    tokens += token
+                }
+                persistTokenCache()
+                renderTokens()
                 status.text = "Đã nhập ${imported.size} tài khoản 2FA"
                 return
             }
@@ -644,7 +792,15 @@ class BetaTwoFactorActivity : AppCompatActivity() {
                 "counter" to token.counter,
                 "updatedAt" to System.currentTimeMillis()
             ))
-            .addOnSuccessListener { loading = false; addBubble.isEnabled = true; status.text = "Đã đồng bộ ${token.label}" }
+            .addOnSuccessListener {
+                loading = false
+                addBubble.isEnabled = true
+                tokens.removeAll { it.id == token.id }
+                tokens += token
+                persistTokenCache()
+                renderTokens()
+                status.text = "Đã đồng bộ ${token.label}"
+            }
             .addOnFailureListener { loading = false; addBubble.isEnabled = true; fail("Không đồng bộ được: ${it.localizedMessage}") }
     }
 
@@ -652,6 +808,12 @@ class BetaTwoFactorActivity : AppCompatActivity() {
         val uid = auth.currentUser?.uid ?: return
         PiperDialog.showConfirm(this, "Xóa tài khoản 2FA", "Xóa ${token.label} khỏi tài khoản PiperOS?", "Xóa", destructive = true) {
             firestore.collection("users").document(uid).collection("totpAccounts").document(token.id).delete()
+                .addOnSuccessListener {
+                    tokens.removeAll { it.id == token.id }
+                    persistTokenCache()
+                    renderTokens()
+                    status.text = "Đã xóa ${token.label} và cập nhật bản sao trên thiết bị."
+                }
                 .addOnFailureListener { fail("Không xóa được: ${it.localizedMessage}") }
         }
     }
@@ -815,6 +977,7 @@ class BetaTwoFactorActivity : AppCompatActivity() {
             currentCodes[token.id] = result.first
             val index = tokens.indexOfFirst { it.id == token.id }
             if (index >= 0) tokens[index] = token.copy(counter = result.second)
+            persistTokenCache()
             renderTokens()
             Toast.makeText(this, "Đã tạo mã HOTP", Toast.LENGTH_SHORT).show()
         }.addOnFailureListener {

@@ -9,8 +9,8 @@ plugins {
 
 val googleServicesConfig = file("google-services.json")
 val testPackage = providers.gradleProperty("piperTestPackage").orNull == "true"
-val piperVersionCode = providers.gradleProperty("piperVersionCode").orNull?.toIntOrNull() ?: 112
-val piperVersionName = providers.gradleProperty("piperVersionName").orNull ?: "3.9.4.PRE"
+val piperVersionCode = providers.gradleProperty("piperVersionCode").orNull?.toIntOrNull() ?: 113
+val piperVersionName = providers.gradleProperty("piperVersionName").orNull ?: "3.9.5.PRE"
 val piperSigningPropertiesFile = File(System.getProperty("user.home"), ".android/PiperOS/signing.properties")
 val piperSigningProperties = Properties().apply {
     if (piperSigningPropertiesFile.isFile) {
@@ -137,6 +137,7 @@ dependencies {
     implementation("org.tukaani:xz:1.12")
     implementation("com.github.luben:zstd-jni:1.5.7-10@aar")
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     implementation("com.github.MuntashirAkon:sun-security-android:1.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     testImplementation(libs.junit)

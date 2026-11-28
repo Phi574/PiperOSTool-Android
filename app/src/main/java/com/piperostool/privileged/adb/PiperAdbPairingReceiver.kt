@@ -42,7 +42,10 @@ class PiperAdbPairingReceiver : BroadcastReceiver() {
             } catch (error: Throwable) {
                 PiperAdbPairingNotifications.showError(
                     appContext,
-                    error.message ?: appContext.getString(R.string.pps_pairing_failed_message)
+                    PiperAdbBootstrap.userFacingError(
+                        error,
+                        appContext.getString(R.string.pps_pairing_tls_exporter_unavailable)
+                    )
                 )
             } finally {
                 pending.finish()

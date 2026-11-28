@@ -377,8 +377,6 @@ class AppInspectionActivity : AppCompatActivity() {
             if (result.isVerifiedUsingV1Scheme) add("V1")
             if (result.isVerifiedUsingV2Scheme) add("V2")
             if (result.isVerifiedUsingV3Scheme) add("V3")
-            if (result.isVerifiedUsingV31Scheme) add("V3.1")
-            if (result.isVerifiedUsingV4Scheme) add("V4")
         }.ifEmpty { listOf("Không xác định") }.joinToString(", ")
         val encoded = cert.encoded
         val hashes = listOf("MD5", "SHA-1", "SHA-224", "SHA-256", "SHA-384", "SHA-512")

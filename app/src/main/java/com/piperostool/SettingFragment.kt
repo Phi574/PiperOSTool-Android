@@ -5,17 +5,22 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.firebase.auth.FirebaseAuth
@@ -57,6 +62,29 @@ class SettingFragment : Fragment() {
     private lateinit var tvLanguageValue: TextView
     private lateinit var tvFontValue: TextView
     private lateinit var settingsRoot: View
+    private val appearanceSwatches = mutableListOf<AppearanceSwatch>()
+    private val settingsAccentIconPairs = listOf(
+        R.id.deviceAdminIconContainer to R.id.deviceAdminIcon,
+        R.id.fingerprintIconContainer to R.id.fingerprintSettingsIcon,
+        R.id.passwordIconContainer to R.id.passwordSettingsIcon,
+        R.id.changeLockIconContainer to R.id.changeLockSettingsIcon,
+        R.id.permissionsIconContainer to R.id.permissionsSettingsIcon,
+        R.id.languageIconContainer to R.id.languageSettingsIcon,
+        R.id.fontIconContainer to R.id.fontSettingsIcon,
+        R.id.backgroundIconContainer to R.id.backgroundSettingsIcon,
+        R.id.resetBackgroundIconContainer to R.id.resetBackgroundSettingsIcon,
+        R.id.updateIconContainer to R.id.updateSettingsIcon,
+        R.id.logoutIconContainer to R.id.logoutSettingsIcon
+    )
+    private var pendingAccentKey: String? = null
+
+    private data class AppearanceSwatch(
+        val option: PiperUiPreferences.AccentOption,
+        val frame: FrameLayout,
+        val ring: FrameLayout,
+        val circle: FrameLayout,
+        val check: TextView
+    )
 // Firebase reference
     private val database = FirebaseDatabase.getInstance()
     private val auth = FirebaseAuth.getInstance()
@@ -140,7 +168,6 @@ class SettingFragment : Fragment() {
         updateBackgroundStatusText()
         updateAppearanceStatus()
 
-        layoutColorMode.setOnClickListener { showColorModeDialog() }
         layoutLanguage.setOnClickListener { showLanguageDialog() }
         layoutFont.setOnClickListener { showFontDialog() }
 
@@ -189,6 +216,7 @@ class SettingFragment : Fragment() {
         }
 
         PiperModernUi.apply(view)
+        setupAppearancePicker(view)
 
     }
 
@@ -304,29 +332,248 @@ class SettingFragment : Fragment() {
         tvFontValue.text = PiperFontPreferences.selectedName(requireContext())
     }
 
-    private fun showColorModeDialog() {
-        val modes = arrayOf(
-            PiperColorMode.SYSTEM,
-            PiperColorMode.LIGHT,
-            PiperColorMode.DARK
+    private fun setupAppearancePicker(view: View) {
+        val preserveTag = R.id.piper_preserve_modern_colors
+        view.findViewById<View>(R.id.themeIconContainer)?.setTag(preserveTag, true)
+        view.findViewById<View>(R.id.accentIconContainer)?.setTag(preserveTag, true)
+        view.findViewById<View>(R.id.themeModeSelector)?.setTag(preserveTag, true)
+        view.findViewById<View>(R.id.themeModeOptions)?.setTag(preserveTag, true)
+        view.findViewById<View>(R.id.themeModeIndicator)?.setTag(preserveTag, true)
+        view.findViewById<View>(R.id.accentColorChoices)?.setTag(preserveTag, true)
+        view.findViewById<View>(R.id.overviewAccentBar)?.setTag(preserveTag, true)
+        view.findViewById<View>(R.id.appearanceAccentBar)?.setTag(preserveTag, true)
+        view.findViewById<View>(R.id.securityAccentBar)?.setTag(preserveTag, true)
+        view.findViewById<View>(R.id.updateAccentBar)?.setTag(preserveTag, true)
+        settingsAccentIconPairs.forEach { (containerId, _) ->
+            view.findViewById<View>(containerId)?.setTag(preserveTag, true)
+        }
+
+        val modeRows = listOf(
+            Triple(R.id.themeModeSystem, R.id.themeSystemGlyph, PiperColorMode.SYSTEM),
+            Triple(R.id.themeModeLight, R.id.themeLightGlyph, PiperColorMode.LIGHT),
+            Triple(R.id.themeModeDark, R.id.themeDarkGlyph, PiperColorMode.DARK)
         )
-        val current = PiperUiPreferences.colorMode(requireContext())
-        PiperActionSheet.showSingleSelect(
-            context = requireContext(),
-            title = getString(R.string.settings_color_mode),
-            choices = listOf(
-                PiperSheetChoice(PiperColorMode.SYSTEM.name, getString(R.string.settings_color_system), current == PiperColorMode.SYSTEM),
-                PiperSheetChoice(PiperColorMode.LIGHT.name, getString(R.string.settings_color_light), current == PiperColorMode.LIGHT),
-                PiperSheetChoice(PiperColorMode.DARK.name, getString(R.string.settings_color_dark), current == PiperColorMode.DARK)
-            ),
-            onSelect = { key ->
-                PiperUiPreferences.setColorMode(requireContext(), modes.first { it.name == key })
-                requireActivity().recreate()
-            },
-            onRemove = {},
-            onAdd = {}
-        )
+        modeRows.forEach { (rowId, _, mode) ->
+            view.findViewById<View>(rowId).apply {
+                setTag(preserveTag, true)
+                setOnClickListener { selectColorMode(mode) }
+            }
+        }
+        updateThemeIndicator(PiperUiPreferences.colorMode(requireContext()), animate = false)
+
+        val optionsContainer = view.findViewById<LinearLayout>(R.id.accentColorChoices)
+        optionsContainer.removeAllViews()
+        appearanceSwatches.clear()
+        PiperUiPreferences.accentOptions().forEach { option ->
+            val item = createAppearanceSwatch(option)
+            appearanceSwatches += item
+            optionsContainer.addView(item.frame)
+            item.frame.setOnClickListener {
+                if (PiperModernUi.accentColor(requireContext()) == option.color &&
+                    PiperUiPreferences.accentKey(requireContext()) == option.key
+                ) return@setOnClickListener
+                pendingAccentKey = option.key
+                PiperModernUi.animateAccentTo(
+                    requireActivity(), option.key, option.color
+                ) { animatedColor -> renderAppearancePicker(animatedColor) }
+            }
+        }
+        renderAppearancePicker(PiperModernUi.accentColor(requireContext()))
     }
+
+    private fun createAppearanceSwatch(option: PiperUiPreferences.AccentOption): AppearanceSwatch {
+        val context = requireContext()
+        val preserveTag = R.id.piper_preserve_modern_colors
+        val frame = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f)
+            setTag(preserveTag, true)
+            contentDescription = getString(option.labelRes)
+            isClickable = true
+            isFocusable = true
+        }
+        val ring = FrameLayout(context).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER)
+            setTag(preserveTag, true)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+            }
+        }
+        val circle = FrameLayout(context).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER)
+            setTag(preserveTag, true)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(option.color)
+            }
+        }
+        val check = TextView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            setTag(preserveTag, true)
+            gravity = Gravity.CENTER
+            text = "✓"
+            textSize = 23f
+            setTextColor(Color.WHITE)
+            visibility = View.GONE
+        }
+        circle.addView(check)
+        ring.addView(circle)
+        frame.addView(ring)
+        return AppearanceSwatch(option, frame, ring, circle, check)
+    }
+
+    private fun selectColorMode(mode: PiperColorMode) {
+        if (PiperUiPreferences.colorMode(requireContext()) == mode) return
+        val activity = requireActivity()
+        updateThemeIndicator(mode, animate = true)
+        PiperModernUi.animateColorMode(activity, mode) {
+            if (view != null) renderAppearancePicker(PiperModernUi.accentColor(activity))
+        }
+        renderAppearancePicker(PiperModernUi.accentColor(activity))
+    }
+
+    private fun updateThemeIndicator(mode: PiperColorMode, animate: Boolean) {
+        val root = settingsRoot
+        val selector = root.findViewById<FrameLayout>(R.id.themeModeSelector)
+        val options = root.findViewById<LinearLayout>(R.id.themeModeOptions)
+        val indicator = root.findViewById<View>(R.id.themeModeIndicator)
+        val rows = listOf(R.id.themeModeSystem, R.id.themeModeLight, R.id.themeModeDark)
+        val selectedRow = root.findViewById<View>(when (mode) {
+            PiperColorMode.SYSTEM -> rows[0]
+            PiperColorMode.LIGHT -> rows[1]
+            PiperColorMode.DARK -> rows[2]
+        })
+        val selectedIndex = when (mode) {
+            PiperColorMode.SYSTEM -> 0
+            PiperColorMode.LIGHT -> 1
+            PiperColorMode.DARK -> 2
+        }
+        selector.post {
+            if (options.width <= 0 || selectedRow.width <= 0 || !isAdded) return@post
+            val rowWidth = selectedRow.width
+            val rowHeight = selectedRow.height
+            if (rowWidth <= 0 || rowHeight <= 0) return@post
+            val inset = dp(3)
+            val params = (indicator.layoutParams as FrameLayout.LayoutParams).apply {
+                width = rowWidth - inset * 2
+                height = rowHeight - inset * 2
+                gravity = Gravity.TOP or Gravity.START
+                leftMargin = options.paddingLeft + inset
+                topMargin = options.paddingTop + inset
+            }
+            indicator.layoutParams = params
+            val targetX = (selectedRow.left - options.paddingLeft).toFloat()
+            if (animate) {
+                indicator.animate().cancel()
+                indicator.animate()
+                    .translationX(targetX)
+                    .setDuration(280L)
+                    .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                    .start()
+            } else {
+                indicator.translationX = targetX
+            }
+        }
+    }
+
+    private fun renderAppearancePicker(accent: Int) {
+        val view = settingsRoot
+        val context = view.context
+        val mode = PiperUiPreferences.colorMode(context)
+        val surface = PiperModernUi.surfaceColor(context)
+        val secondary = PiperModernUi.secondaryTextColor(context)
+        val text = PiperModernUi.textColor(context)
+        val dark = PiperModernUi.isDark(context)
+        val paleAccent = ColorUtils.blendARGB(surface, accent, if (dark) 0.24f else 0.12f)
+
+        listOf(
+            R.id.appearanceAccentBar,
+            R.id.overviewAccentBar,
+            R.id.securityAccentBar,
+            R.id.updateAccentBar
+        ).forEach { id ->
+            view.findViewById<View>(id)?.background = roundedShape(accent, accent, 100f, 0f)
+        }
+        settingsAccentIconPairs.forEach { (containerId, iconId) ->
+            view.findViewById<View>(containerId)?.background = roundedShape(
+                paleAccent,
+                ColorUtils.setAlphaComponent(accent, 58),
+                18f,
+                1f
+            )
+            view.findViewById<ImageView>(iconId)?.imageTintList =
+                android.content.res.ColorStateList.valueOf(accent)
+        }
+        view.findViewById<ImageView>(R.id.ivThemeIcon)?.apply {
+            val effectiveDark = PiperUiPreferences.isDark(context, mode)
+            setImageResource(if (effectiveDark) R.drawable.night_mode else R.drawable.day_mode)
+            imageTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        view.findViewById<View>(R.id.themeIconContainer)?.background =
+            roundedShape(paleAccent, ColorUtils.setAlphaComponent(accent, 58), 18f, 1f)
+        view.findViewById<ImageView>(R.id.ivAccentIcon)?.imageTintList =
+            android.content.res.ColorStateList.valueOf(accent)
+        view.findViewById<View>(R.id.accentIconContainer)?.background =
+            roundedShape(paleAccent, ColorUtils.setAlphaComponent(accent, 58), 18f, 1f)
+        view.findViewById<View>(R.id.themeModeSelector)?.background =
+            roundedShape(ColorUtils.blendARGB(surface, accent, 0.045f), ColorUtils.setAlphaComponent(accent, 34), 24f, 1f)
+        view.findViewById<View>(R.id.themeModeIndicator)?.background =
+            roundedShape(surface, ColorUtils.setAlphaComponent(accent, 45), 18f, 1f)
+
+        val modeRows = listOf(
+            Triple(R.id.themeModeSystem, R.id.themeSystemGlyph, PiperColorMode.SYSTEM),
+            Triple(R.id.themeModeLight, R.id.themeLightGlyph, PiperColorMode.LIGHT),
+            Triple(R.id.themeModeDark, R.id.themeDarkGlyph, PiperColorMode.DARK)
+        )
+        modeRows.forEach { (rowId, iconId, itemMode) ->
+            val selected = mode == itemMode
+            view.findViewById<View>(rowId).setBackgroundColor(Color.TRANSPARENT)
+            view.findViewById<ImageView>(iconId).imageTintList =
+                android.content.res.ColorStateList.valueOf(if (selected) accent else secondary)
+            val labelId = when (itemMode) {
+                PiperColorMode.SYSTEM -> R.id.labelThemeSystem
+                PiperColorMode.LIGHT -> R.id.labelThemeLight
+                PiperColorMode.DARK -> R.id.labelThemeDark
+            }
+            view.findViewById<TextView>(labelId).setTextColor(if (selected) accent else text)
+        }
+
+        view.findViewById<TextView>(R.id.tvColorModeValue).setText(
+            when (mode) {
+                PiperColorMode.SYSTEM -> R.string.settings_color_system
+                PiperColorMode.LIGHT -> R.string.settings_color_light
+                PiperColorMode.DARK -> R.string.settings_color_dark
+            }
+        )
+        val selectedKey = pendingAccentKey ?: PiperUiPreferences.accentKey(context)
+        appearanceSwatches.forEach { swatch ->
+            val selected = swatch.option.key == selectedKey
+            swatch.frame.background = null
+            swatch.ring.background = if (selected) {
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                }
+            } else null
+            swatch.ring.elevation = 0f
+            swatch.check.visibility = if (selected) View.VISIBLE else View.GONE
+            swatch.frame.contentDescription = getString(swatch.option.labelRes) +
+                if (selected) ", ${getString(R.string.settings_selected)}" else ""
+        }
+    }
+
+    private fun roundedShape(fill: Int, stroke: Int, radiusDp: Float, strokeDp: Float): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fill)
+            cornerRadius = radiusDp * resources.displayMetrics.density
+            if (strokeDp > 0f) setStroke(dp(strokeDp.toInt().coerceAtLeast(1)), stroke)
+        }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
     private fun showLanguageDialog() {
         val current = PiperUiPreferences.selectedLanguage(requireContext())
