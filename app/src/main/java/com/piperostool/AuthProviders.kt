@@ -233,6 +233,7 @@ object AuthSocialProfile {
 
 object AuthPostLogin {
     fun continueToApp(activity: AppCompatActivity, userId: String) {
+        (activity.application as? PiperOsApplication)?.clearSessionGuardSnapshotForFreshLogin()
         DeviceSessionManager.startNewSession(activity) {
             AccountSessionGuard.verify(activity) { state ->
                 if (activity.isFinishing || activity.isDestroyed) return@verify

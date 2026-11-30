@@ -12,6 +12,17 @@ The bundled `app/libs/reandroid-*.jar` artifacts are from REAndroid APK Editor
 and are licensed under Apache License 2.0. The accompanying license text is at
 `third_party/REAndroid-APKEditor/LICENSE`.
 
+## Android APK Signature Scheme verifier
+
+`app/libs/apksig-v32-37.0.0.jar` is the `apksigner.jar` artifact from Android
+SDK Build Tools 37.0.0. It contains the `com.android.apksig` verifier, the
+apksigner command-line classes, and bundled `org.conscrypt` classes; the app
+uses the verifier API to check APK Signature Scheme v3.2. The apksig source is
+`https://android.googlesource.com/platform/tools/apksig/`; the Conscrypt source
+is `https://android.googlesource.com/platform/external/conscrypt/`. Both are
+licensed under Apache License 2.0; see
+`third_party/android-apksig/LICENSE`.
+
 ## LiquidGlass for Android
 
 Historical component used in earlier PiperOS Tool releases; it is not included

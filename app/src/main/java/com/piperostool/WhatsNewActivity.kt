@@ -23,11 +23,13 @@ import kotlinx.coroutines.launch
 
 class WhatsNewActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
+    private lateinit var releaseScroll: ScrollView
     private lateinit var historyContainer: LinearLayout
     private lateinit var filters: MaterialButtonToggleGroup
     private var releases = emptyList<WhatsNewRelease>()
     private val filterIds = mutableMapOf<AppUpdateRepository.Channel?, Int>()
     private var selectedChannel: AppUpdateRepository.Channel? = null
+    private var renderedThemeKey: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,13 +56,13 @@ class WhatsNewActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(toolbar)
 
-        val scroll = ScrollView(this).apply { clipToPadding = false }
+        releaseScroll = ScrollView(this).apply { clipToPadding = false }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(24))
         }
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        releaseScroll.addView(content)
+        root.addView(releaseScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
 
         PiperModernUi.watch(this)
@@ -75,6 +77,14 @@ class WhatsNewActivity : AppCompatActivity() {
         releases = readReleaseNotes()
         render()
         refreshReleaseNotes()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        PiperModernUi.refresh(this)
+        if (::releaseScroll.isInitialized && renderedThemeKey != themeKey()) {
+            render()
+        }
     }
 
     private fun refreshReleaseNotes() {
@@ -94,6 +104,7 @@ class WhatsNewActivity : AppCompatActivity() {
     }
 
     private fun render() {
+        val previousScrollY = if (::releaseScroll.isInitialized) releaseScroll.scrollY else 0
         content.removeAllViews()
         filterIds.clear()
         val current = AppVersion.name(this)
@@ -131,6 +142,11 @@ class WhatsNewActivity : AppCompatActivity() {
             }
         }
         renderHistory(currentRelease)
+        renderedThemeKey = themeKey()
+        releaseScroll.post {
+            val maxY = (content.height - releaseScroll.height).coerceAtLeast(0)
+            releaseScroll.scrollTo(0, previousScrollY.coerceAtMost(maxY))
+        }
     }
 
     private fun addFilter(title: String, channel: AppUpdateRepository.Channel?) {
@@ -165,7 +181,7 @@ class WhatsNewActivity : AppCompatActivity() {
     }
 
     private fun releaseCard(note: WhatsNewRelease, initiallyExpanded: Boolean = false): MaterialCardView {
-        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val dark = PiperModernUi.isDark(this)
         val (background, border, badgeBackground, badgeForeground) = when (note.channel) {
             AppUpdateRepository.Channel.PREVIEW -> if (dark) {
                 Quad(Color.rgb(23, 54, 61), Color.rgb(46, 103, 113), Color.rgb(29, 72, 80), Color.rgb(157, 225, 234))
@@ -289,4 +305,6 @@ class WhatsNewActivity : AppCompatActivity() {
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun themeKey(): String = "${PiperModernUi.isDark(this)}:${PiperUiPreferences.accentKey(this)}"
 }

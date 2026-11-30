@@ -147,6 +147,9 @@ object PiperModernUi {
 
     fun isDark(context: Context): Boolean = themeFraction(context) >= 0.5f
 
+    /** Progress from light (0) to dark (1), including an in-flight theme transition. */
+    fun themeProgress(context: Context): Float = themeFraction(context).coerceIn(0f, 1f)
+
     fun animateColorMode(activity: Activity, mode: PiperColorMode, onFrame: () -> Unit) {
         val from = themePreviewFraction ?: if (PiperUiPreferences.isDark(activity)) 1f else 0f
         val target = if (PiperUiPreferences.isDark(activity, mode)) 1f else 0f
@@ -358,8 +361,20 @@ object PiperModernUi {
                     "updateAction" -> palette.accent
                     else -> palette.surface
                 }
+                val infoSurface = name in INFO_TRANSLUCENT_SURFACES
+                val infoDarkFraction = if (infoSurface) themeFraction(view.context) else 0f
+                val infoFill = ColorUtils.blendARGB(
+                    Color.WHITE,
+                    Color.rgb(22, 29, 45),
+                    infoDarkFraction
+                )
                 view.setCardBackgroundColor(
-                    if (customBackground && name != "updateAction") {
+                    if (infoSurface) {
+                        ColorUtils.setAlphaComponent(
+                            infoFill,
+                            (255f - 48f * infoDarkFraction).toInt().coerceIn(195, 255)
+                        )
+                    } else if (customBackground && name != "updateAction") {
                         ColorUtils.setAlphaComponent(cardColor, if (isDark(view.context)) 218 else 226)
                     } else cardColor
                 )
@@ -615,7 +630,6 @@ object PiperModernUi {
         "securityActionIcon",
         "ivTwoFactorIntroIcon",
         "homeScreenIcon",
-        "mediaTitleIcon",
         "remoteShareLanIcon",
         "remoteShareQrIcon",
         "remoteShareCodeIcon",
@@ -630,8 +644,14 @@ object PiperModernUi {
         "btnHomeWindowLogout"
     )
 
+    private val INFO_TRANSLUCENT_SURFACES = setOf(
+        "infoHealthCard",
+        "infoSectionSurface",
+        "btnCopyAllInfo"
+    )
+
     private fun isPageRoot(name: String): Boolean = name in setOf(
-        "homeRoot", "fragmentHomeRoot", "updateRoot", "lockRoot", "loginRoot", "signupRoot", "forgotRoot", "welcomeRoot", "permissionRoot",
+        "homeRoot", "fragmentHomeRoot", "infoRoot", "updateRoot", "lockRoot", "loginRoot", "signupRoot", "forgotRoot", "welcomeRoot", "permissionRoot",
         "browserRoot", "mediaRoot", "mediaGalleryRoot", "fileManagerRoot", "filePreviewRoot",
         "fakeMapRoot", "apkEditorRoot", "textEditorRoot", "piperQrRoot",
         "accountProfileRoot", "deviceSessionsRoot", "twoFactorRoot"

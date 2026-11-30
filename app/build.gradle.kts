@@ -9,8 +9,8 @@ plugins {
 
 val googleServicesConfig = file("google-services.json")
 val testPackage = providers.gradleProperty("piperTestPackage").orNull == "true"
-val piperVersionCode = providers.gradleProperty("piperVersionCode").orNull?.toIntOrNull() ?: 113
-val piperVersionName = providers.gradleProperty("piperVersionName").orNull ?: "3.9.5.PRE"
+val piperVersionCode = providers.gradleProperty("piperVersionCode").orNull?.toIntOrNull() ?: 116
+val piperVersionName = providers.gradleProperty("piperVersionName").orNull ?: "3.9.6.PRE"
 val piperSigningPropertiesFile = File(System.getProperty("user.home"), ".android/PiperOS/signing.properties")
 val piperSigningProperties = Properties().apply {
     if (piperSigningPropertiesFile.isFile) {
@@ -28,6 +28,7 @@ if (googleServicesConfig.isFile) {
 android {
     namespace = "com.piperostool"
     signingConfigs.configureEach {
+        enableV1Signing = true
         enableV2Signing = true
         enableV3Signing = true
     }
@@ -37,6 +38,7 @@ android {
             storePassword = piperSigningProperties.getProperty("storePassword")
             keyAlias = piperSigningProperties.getProperty("keyAlias")
             keyPassword = piperSigningProperties.getProperty("keyPassword")
+            enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
         }
@@ -129,7 +131,8 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
     implementation("org.osmdroid:osmdroid-android:6.1.20")
-    implementation("com.android.tools.build:apksig:8.13.2")
+    // Android SDK Build Tools 37.0.0 apksig, which understands APK Signature Scheme v3.2.
+    implementation(files("libs/apksig-v32-37.0.0.jar"))
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.viewpager2:viewpager2:1.1.0")
     implementation("net.lingala.zip4j:zip4j:2.11.6")

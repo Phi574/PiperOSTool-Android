@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.9.6.PRE — Bản xem trước
+- Sửa luồng đăng nhập sau cập nhật và tách riêng kiểm tra cập nhật ổn định khỏi BETA/PREVIEW.
+- Bổ sung kiểm tra chữ ký APK V1, V2, V3, V3.1 và V3.2 lai cho Android 17; tiếp tục xác minh fallback phù hợp trên Android cũ.
+- Làm mới trang Thông tin với nền màu chuyển động trên HomeActivity, thẻ phù hợp chủ đề sáng/tối và tiêu đề nằm trong cùng luồng cuộn để vuốt nhanh cũng cuộn tiêu đề tự nhiên.
+- Hiển thị trạng thái tải khi kiểm tra cập nhật GitHub và đồng bộ màu chữ/trạng thái theo chủ đề.
+- Nâng versionCode lên 116.
+
+## 3.9.5.beta — Bản thử nghiệm (BETA)
+- Sửa điều hướng sau đăng nhập mới để bỏ qua trạng thái phiên thiết bị cũ còn lưu, tránh bị trả về màn hình đăng nhập lần đầu sau khi nâng cấp.
+- Tách kiểm tra cập nhật ổn định khỏi các kênh BETA/PREVIEW; trang cập nhật chính, lúc khởi động và thông báo nền chỉ kiểm tra bản ổn định.
+- Bổ sung ký lai V3.2 với RSA + ML-DSA-65 cho Android 17; giữ nhánh V1/V2/V3/V3.1 tương thích các Android cũ và kiểm tra V3.2 trên Android 17+.
+- Đồng bộ màu sáng/tối của danh sách Có gì mới với Chủ đề đang chọn và thêm viên thuốc phiên bản hiện tại có thể mở ghi chú phát hành.
+- Giữ màu gốc của icon tiêu đề PiperOS Media, chỉ áp dụng nền icon theo màu nhấn.
+- Nâng versionCode lên 115.
+
 ## 3.9.5.PRE — Bản xem trước
 - Sửa luồng backup tệp trong APK Editor: nếu Android hoặc ROM từ chối khởi chạy dịch vụ backup nền, ứng dụng tiếp tục sao lưu ngay trong màn hình với tiến trình thay vì văng.
 - Sửa Wireless ADB trên Android mới: mở quyền truy cập TLS key exporter mà thư viện ghép đôi cần; chuyển lỗi Conscrypt còn sót lại thành thông báo dễ hiểu.

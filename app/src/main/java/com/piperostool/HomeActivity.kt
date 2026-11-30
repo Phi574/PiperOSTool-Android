@@ -3,6 +3,7 @@ package com.piperostool
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -20,6 +21,7 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import com.google.firebase.auth.FirebaseAuth
 import android.net.Uri
@@ -706,6 +708,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun updateTabUI(selectedIndex: Int) {
+        setInfoAuroraBackdrop(selectedIndex == 4)
         updateScreenHeader(selectedIndex)
         val activeColorCode = PiperModernUi.accentColor(this)
         val unselectedColor = PiperModernUi.secondaryTextColor(this)
@@ -723,6 +726,12 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    private fun setInfoAuroraBackdrop(enabled: Boolean) {
+        findViewById<View>(R.id.homeBackground)?.visibility = if (enabled) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.homeInfoAuroraBackground)?.visibility =
+            if (enabled) View.VISIBLE else View.GONE
+    }
+
     /** Repaints the activity-owned chrome from PiperOS's selected palette without recreating the page. */
     fun refreshThemeDependentChrome() {
         if (isFinishing || isDestroyed) return
@@ -730,12 +739,21 @@ class HomeActivity : AppCompatActivity() {
         val border = PiperModernUi.borderColor(this)
         val accent = PiperModernUi.accentColor(this)
         val density = resources.displayMetrics.density
+        val infoTab = currentTab == 4
+        setInfoAuroraBackdrop(infoTab)
 
         findViewById<View>(R.id.bottomNavCard)?.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            setColor(surface)
+            val navSurface = when {
+                !infoTab -> surface
+                PiperModernUi.isDark(this@HomeActivity) ->
+                    ColorUtils.setAlphaComponent(Color.rgb(12, 22, 39), 218)
+                else -> ColorUtils.setAlphaComponent(Color.WHITE, 232)
+            }
+            setColor(navSurface)
             cornerRadius = 24f * density
-            setStroke(density.toInt().coerceAtLeast(1), border)
+            val navStroke = if (infoTab) ColorUtils.setAlphaComponent(accent, 110) else border
+            setStroke(density.toInt().coerceAtLeast(1), navStroke)
         }
         findViewById<android.widget.ImageButton>(R.id.btnHomeWindow)?.apply {
             background = null

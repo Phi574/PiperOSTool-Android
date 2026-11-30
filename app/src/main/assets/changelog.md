@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.6.PRE — Bản xem trước
+- Sửa luồng đăng nhập sau cập nhật và tách riêng kiểm tra cập nhật ổn định khỏi BETA/PREVIEW.
+- Bổ sung kiểm tra chữ ký APK V1, V2, V3, V3.1 và V3.2 lai cho Android 17; tiếp tục xác minh fallback phù hợp trên Android cũ.
+- Làm mới trang Thông tin với nền màu chuyển động trên HomeActivity, thẻ phù hợp chủ đề sáng/tối và tiêu đề nằm trong cùng luồng cuộn để vuốt nhanh cũng cuộn tiêu đề tự nhiên.
+- Hiển thị trạng thái tải khi kiểm tra cập nhật GitHub và đồng bộ màu chữ/trạng thái theo chủ đề.
+- Nâng versionCode lên 116.
+
 ## 3.9.4.PRE — Bản xem trước
 - Nâng versionCode lên 112.
 

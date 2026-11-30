@@ -56,6 +56,7 @@ class AppUpdateActivity : AppCompatActivity() {
     private lateinit var deleteDownloaded: MaterialCardView
     private lateinit var refresh: MaterialCardView
     private lateinit var refreshIcon: ImageView
+    private lateinit var refreshProgress: ProgressBar
     private lateinit var actionText: TextView
     private lateinit var cancel: MaterialCardView
     private lateinit var logToggle: TextView
@@ -66,6 +67,7 @@ class AppUpdateActivity : AppCompatActivity() {
     private var downloadWorkInfo: WorkInfo? = null
     private var checking = false
     private var installerPending = false
+    private var installVerificationRunning = false
     private var currentArtwork = 0
     private var refreshAnimator: ObjectAnimator? = null
     private val updatePreferences by lazy { getSharedPreferences("update_program", MODE_PRIVATE) }
@@ -129,12 +131,16 @@ class AppUpdateActivity : AppCompatActivity() {
         deleteDownloaded = findViewById(R.id.updateDeleteDownload)
         refresh = findViewById(R.id.updateRefresh)
         refreshIcon = findViewById(R.id.updateRefreshIcon)
+        refreshProgress = findViewById(R.id.updateRefreshProgress)
         actionText = findViewById(R.id.updateActionText)
         cancel = findViewById(R.id.updateCancel)
         logToggle = findViewById(R.id.updateLogToggle)
         logScroll = findViewById(R.id.updateLogScroll)
         log = findViewById(R.id.updateLog)
-        currentVersion.text = "Đang có trên máy: ${AppVersion.name(this)}"
+        styleCurrentVersionPill()
+        currentVersion.setOnClickListener {
+            openReleasePage("v${AppVersion.name(this)}")
+        }
         inspectInstalledSignature()
         findViewById<View>(R.id.updateBack).setOnClickListener { leave() }
         findViewById<View>(R.id.updateSettings).setOnClickListener { showUpdateSettingsMenu() }
@@ -158,6 +164,32 @@ class AppUpdateActivity : AppCompatActivity() {
         finish()
     }
 
+    override fun onResume() {
+        super.onResume()
+        PiperModernUi.refresh(this)
+        if (::currentVersion.isInitialized) styleCurrentVersionPill()
+    }
+
+    private fun styleCurrentVersionPill() {
+        val accent = PiperModernUi.accentColor(this)
+        val surface = PiperModernUi.surfaceColor(this)
+        currentVersion.apply {
+            text = "Đang dùng ${AppVersion.name(this@AppUpdateActivity)}  ·  Có gì mới"
+            setTextColor(accent)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(ColorUtils.blendARGB(surface, accent, 0.10f))
+                setStroke(dp(1), ColorUtils.setAlphaComponent(accent, 90))
+                cornerRadius = dp(40).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Đang dùng ${AppVersion.name(this@AppUpdateActivity)}. Chạm để xem có gì mới."
+            setTag(R.id.piper_preserve_modern_colors, true)
+        }
+    }
+
     private fun inspectInstalledSignature() {
         signatureInfo.text = "Chữ ký APK: đang kiểm tra…"
         lifecycleScope.launch {
@@ -166,6 +198,7 @@ class AppUpdateActivity : AppCompatActivity() {
             }
             result.onSuccess { schemes ->
                 signatureInfo.text = "Chữ ký APK đang cài: ${schemes.displayLabel()}"
+                schemes.signerSha256?.let { signatureInfo.append("\nSHA-256: $it") }
             }.onFailure { error ->
                 signatureInfo.text = "Chữ ký APK: không đọc được (${error.message ?: "lỗi xác minh"})"
             }
@@ -179,6 +212,11 @@ class AppUpdateActivity : AppCompatActivity() {
         refreshIcon.rotation = 0f
         refreshIcon.setImageResource(if (loading) R.drawable.update_load else R.drawable.systemupdate)
         refreshIcon.imageTintList = ColorStateList.valueOf(PiperModernUi.secondaryTextColor(this))
+        refreshProgress.visibility = if (loading) View.VISIBLE else View.GONE
+        refresh.contentDescription = getString(
+            if (loading) R.string.update_refresh_loading_description
+            else R.string.update_refresh_description
+        )
         if (loading) {
             refreshAnimator = ObjectAnimator.ofFloat(refreshIcon, View.ROTATION, 0f, 360f).apply {
                 duration = 800L
@@ -318,47 +356,20 @@ class AppUpdateActivity : AppCompatActivity() {
     }
 
     private fun checkRelease() {
-        if (checking) return
-        val channel = AppUpdateRepository.selectedChannel(updatePreferences)
-        if (channel != AppUpdateRepository.Channel.STABLE) {
-            val cached = readProgramSnapshot(channel)
-            if (cached != null) {
-                renderUpdateSnapshot(channel, cached)
-                return
-            }
-            saveProgramSnapshot(channel, checking = true)
-            runningProgramChecks += channel
+        if (checking) {
+            status.text = "Đang kiểm tra danh sách bản phát hành trên GitHub…"
+            setRefreshLoading(true)
+            return
         }
+        // The main update page is the official stable channel only. Beta/Preview
+        // checks are run explicitly from their separate program cards.
+        val channel = AppUpdateRepository.Channel.STABLE
         checking = true
         deleteDownloaded.visibility = View.GONE
         setRefreshLoading(true)
         action.visibility = View.GONE
         otherReleases.visibility = View.GONE
-        status.text = "Đang kiểm tra"
-        lateinit var loadingAnimator: ObjectAnimator
-        val loadingIcon = ImageView(this).apply {
-            setImageResource(R.drawable.update_load)
-            imageTintList = ColorStateList.valueOf(PiperModernUi.accentColor(this@AppUpdateActivity))
-        }
-        val loadingContent = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(24), dp(22), dp(24), dp(22))
-                addView(loadingIcon, LinearLayout.LayoutParams(dp(30), dp(30)))
-                addView(TextView(this@AppUpdateActivity).apply {
-                    text = "Đang kiểm tra"
-                    textSize = 16f
-                    setTextColor(PiperModernUi.textColor(this@AppUpdateActivity))
-                    setPadding(dp(18), 0, 0, 0)
-                })
-        }
-        val loading = PiperDialog.createContent(this, loadingContent).apply { setCancelable(false) }
-        loading.show()
-        loadingAnimator = ObjectAnimator.ofFloat(loadingIcon, View.ROTATION, 0f, 360f).apply {
-            duration = 850
-            repeatCount = ObjectAnimator.INFINITE
-            start()
-        }
+        status.text = "Đang kết nối GitHub để kiểm tra bản ổn định…"
         lifecycleScope.launch {
             try {
                 foundReleases = AppUpdateRepository.releases()
@@ -370,9 +381,6 @@ class AppUpdateActivity : AppCompatActivity() {
                     AppUpdateRepository.nextRelease(foundReleases, localName, channel)
                 }
                 val latestEligible = foundReleases.lastOrNull { AppUpdateRepository.isEligible(it.tag, channel) }
-                if (channel != AppUpdateRepository.Channel.STABLE) {
-                    saveProgramSnapshot(channel, checking = false, found = found, latest = latestEligible)
-                }
                 if (found == null) {
                     headline.text = "PiperOS Tool $localName"
                     published.text = latestEligible?.let { "${channelLabel(channel)} · bản mới nhất ${it.tag}" }.orEmpty()
@@ -408,9 +416,6 @@ class AppUpdateActivity : AppCompatActivity() {
                     action.visibility = View.GONE
                 }
             } catch (error: Exception) {
-                if (channel != AppUpdateRepository.Channel.STABLE) {
-                    saveProgramSnapshot(channel, checking = false, error = error.message ?: "Lỗi kết nối")
-                }
                 headline.text = "Không kiểm tra được bản phát hành"
                 description.text = "Không thể lấy thông tin từ GitHub. Kiểm tra kết nối mạng rồi thử lại."
                 showError(error.message ?: "Lỗi kết nối không xác định")
@@ -422,12 +427,6 @@ class AppUpdateActivity : AppCompatActivity() {
             } finally {
                 checking = false
                 setRefreshLoading(false)
-                loadingAnimator.cancel()
-                loading.dismiss()
-                if (channel != AppUpdateRepository.Channel.STABLE) {
-                    runningProgramChecks -= channel
-                    refreshProgramCards()
-                }
             }
         }
     }
@@ -879,7 +878,7 @@ class AppUpdateActivity : AppCompatActivity() {
     }
 
     private fun showOtherReleases() {
-        val channel = AppUpdateRepository.selectedChannel(updatePreferences)
+        val channel = AppUpdateRepository.Channel.STABLE
         val candidates = AppUpdateRepository.laterReleases(foundReleases, AppVersion.name(this), channel)
         if (candidates.isEmpty()) return
         val next = AppUpdateRepository.nextRelease(foundReleases, AppVersion.name(this), channel)
@@ -1036,6 +1035,32 @@ class AppUpdateActivity : AppCompatActivity() {
             }
             return
         }
+        if (installVerificationRunning) return
+        val target = release
+        if (target == null) {
+            showError("Không xác định được bản phát hành để kiểm tra chữ ký. Hãy kiểm tra cập nhật lại.")
+            return
+        }
+        installVerificationRunning = true
+        action.isEnabled = false
+        status.text = "Đang kiểm tra chữ ký V1, V2, V3 và V3.1 (nếu APK có) trước khi cài…"
+        lifecycleScope.launch {
+            try {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    AppUpdateRepository.verifyDownloadedApk(this@AppUpdateActivity, target, file)
+                }
+                openVerifiedInstaller(file)
+            } catch (error: Exception) {
+                showError("Không thể cài bản cập nhật: ${error.message ?: "kiểm tra chữ ký thất bại"}")
+                setAction("Kiểm tra lại và cài đặt") { launchInstaller() }
+            } finally {
+                installVerificationRunning = false
+                action.isEnabled = true
+            }
+        }
+    }
+
+    private fun openVerifiedInstaller(file: File) {
         val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
         appendLog("Mở trình cài cho ${release?.tag ?: file.name}: ${file.name}")
         val install = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {

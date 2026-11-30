@@ -3,6 +3,7 @@ package com.piperostool
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.SharedPreferences
+import android.os.Build
 import com.android.apksig.ApkVerifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -310,9 +311,15 @@ internal object AppUpdateRepository {
         }
 
     fun verifyDownloadedApk(context: Context, release: AppRelease, file: File) {
-        val verifier = ApkVerifier.Builder(file).build().verify()
+        val platformApi = Build.VERSION.SDK_INT
+        val verifier = ApkVerifier.Builder(file)
+            .setMinCheckedPlatformVersion(platformApi)
+            .setMaxCheckedPlatformVersion(platformApi)
+            .build()
+            .verify()
         if (!verifier.isVerified || verifier.signerCertificates.isEmpty())
             throw IOException("APK bị sửa đổi hoặc chữ ký APK không hợp lệ")
+        val checkedSchemes = ApkSignatureSchemeChecker.verifyRequired(file)
         val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
             ?: throw IOException("Tệp tải xuống không phải APK hợp lệ")
         if (archive.packageName != context.packageName)
@@ -323,14 +330,30 @@ internal object AppUpdateRepository {
         val downloadedSigners = verifier.signerCertificates.map { sha256(it.encoded) }.toSet()
         val directSignerMatch = currentSigners.isNotEmpty() && currentSigners == downloadedSigners
         val lineage = verifier.signingCertificateLineage
+        val trustedLineage = lineage?.certificatesInLineage
+            ?.map { sha256(it.encoded) }
+            ?.toSet()
+            .orEmpty() + downloadedSigners
+        val schemeSigners = checkedSchemes.flatMap { it.signerSha256 }.toSet()
+        if (schemeSigners.isEmpty() || !trustedLineage.containsAll(schemeSigners))
+            throw IOException("Chứng chỉ của một scheme chữ ký không nằm trong signer/lineage đáng tin cậy")
         val trustedRotation = currentSigners.size == 1 && downloadedSigners.size == 1 &&
             lineage != null &&
             lineage.certificatesInLineage.any { sha256(it.encoded) == currentSigners.single() } &&
             lineage.certificatesInLineage.lastOrNull()?.let { sha256(it.encoded) } == downloadedSigners.single()
         if (!directSignerMatch && !trustedRotation)
-            throw IOException("Chữ ký không khớp với bản đang cài. Bản debug và bản ký khóa khác không thể cập nhật đè; hãy dùng APK cùng khóa ký.")
-        if (archive.longVersionCode <= installed.longVersionCode)
-            throw IOException("Mã phiên bản APK (${archive.longVersionCode}) không mới hơn bản đang cài (${installed.longVersionCode})")
+            throw IOException("Chứng chỉ ký hoặc lineage không khớp với bản đang cài. Bản debug và APK dùng khóa khác không thể cập nhật đè.")
+        if (archive.longVersionCode < installed.longVersionCode)
+            throw IOException("Mã phiên bản APK (${archive.longVersionCode}) thấp hơn bản đang cài (${installed.longVersionCode})")
+        if (archive.longVersionCode == installed.longVersionCode) {
+            val installedVersion = version(installed.versionName.orEmpty())
+            val downloadedVersion = version(archive.versionName.orEmpty())
+            if (installedVersion == null || downloadedVersion == null || downloadedVersion <= installedVersion) {
+                throw IOException(
+                    "APK dùng lại versionCode ${archive.longVersionCode}; tên phiên bản phải mới hơn bản đang cài"
+                )
+            }
+        }
         if (version(archive.versionName.orEmpty()) != version(release.tag))
             throw IOException("Phiên bản trong APK không khớp với bản phát hành ${release.tag}")
     }

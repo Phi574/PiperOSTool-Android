@@ -160,9 +160,8 @@ class SplashScreenActivity : AppCompatActivity() {
                 val latest = try {
                     withTimeout(20_000L) {
                         val available = AppUpdateRepository.releases()
-                        val preferences = getSharedPreferences("update_program", MODE_PRIVATE)
-                        val channel = AppUpdateRepository.selectedChannel(preferences)
                         val current = AppVersion.name(this@SplashScreenActivity)
+                        val channel = AppUpdateRepository.Channel.STABLE
                         AppUpdateRepository.nextRelease(available, current, channel)
                             ?: available.lastOrNull { AppUpdateRepository.isEligible(it.tag, channel) }
                     }

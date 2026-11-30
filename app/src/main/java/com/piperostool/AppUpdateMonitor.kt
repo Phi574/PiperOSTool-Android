@@ -104,8 +104,7 @@ internal class AppUpdateCheckWorker(
     parameters: WorkerParameters
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = try {
-        val settings = applicationContext.getSharedPreferences("update_program", Context.MODE_PRIVATE)
-        val channel = AppUpdateRepository.selectedChannel(settings)
+        val channel = AppUpdateRepository.Channel.STABLE
         val releases = AppUpdateRepository.releases()
         val current = AppVersion.name(applicationContext)
         val next = if (AppUpdateRepository.needsRequiredMigration(current)) {

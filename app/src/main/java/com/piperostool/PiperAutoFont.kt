@@ -228,6 +228,8 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
     private var observedAccountUid: String? = null
     private var latestAccountState: AccountSessionState? = null
     private var routingAccountState = false
+    private var accountObservationGeneration = 0L
+    private var activityVerificationGeneration = 0L
     private val accountScopeListener = FirebaseAuth.AuthStateListener { auth ->
         AccountDataScope.activate(this, auth.currentUser?.uid)
         syncAccountObservation()
@@ -274,7 +276,9 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
         routingAccountState = false
         syncAccountObservation()
         latestAccountState?.let { routeAccountState(activity, it) }
+        val generation = ++activityVerificationGeneration
         AccountSessionGuard.verify(activity) { state ->
+            if (generation != activityVerificationGeneration) return@verify
             latestAccountState = state
             resumedActivity.get()?.let { routeAccountState(it, state) }
         }
@@ -288,10 +292,23 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
     override fun onActivityDestroyed(activity: Activity) = Unit
 
+    /** Drops any expired snapshot collected for the previous local device session. */
+    internal fun clearSessionGuardSnapshotForFreshLogin() {
+        accountObservationGeneration++
+        activityVerificationGeneration++
+        accountObservation?.close()
+        accountObservation = null
+        observedAccountUid = null
+        latestAccountState = null
+        routingAccountState = false
+    }
+
     private fun syncAccountObservation() {
         val currentUid = FirebaseAuth.getInstance().currentUser?.uid
         AccountDataScope.activate(this, currentUid)
         if (currentUid == observedAccountUid && accountObservation != null) return
+        accountObservationGeneration++
+        val generation = accountObservationGeneration
         accountObservation?.close()
         accountObservation = null
         latestAccountState = null
@@ -300,6 +317,7 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
             return
         }
         accountObservation = AccountSessionGuard.observe(this) { state ->
+            if (generation != accountObservationGeneration) return@observe
             latestAccountState = state
             resumedActivity.get()?.let { routeAccountState(it, state) }
         }

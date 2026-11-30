@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.transition.AutoTransition
@@ -36,6 +37,7 @@ class InfoFragment : Fragment() {
 
     private var latestHealthItems: List<InfoHealthItem> = emptyList()
     private var healthCheckRunning = false
+    private var originalPreferredRefreshRate: Float? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -47,6 +49,7 @@ class InfoFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         val context = requireContext()
         val sections = createSections(context)
+        view.findViewById<TextView>(R.id.tvInfoHeroVersion).text = AppVersion.name(context)
 
         view.findViewById<LinearLayout>(R.id.infoAccountActions).apply {
             visibility = View.GONE
@@ -58,7 +61,9 @@ class InfoFragment : Fragment() {
 
         val sectionContainer = view.findViewById<LinearLayout>(R.id.infoSections)
         sections.forEach { section -> addSection(sectionContainer, section) }
-        view.findViewById<View>(R.id.btnCopyAllInfo).setOnClickListener {
+        val copyButton = layoutInflater.inflate(R.layout.item_info_copy_button, sectionContainer, false)
+        sectionContainer.addView(copyButton)
+        copyButton.setOnClickListener {
             copyBasicInformation(sections)
         }
         view.findViewById<MaterialButton>(R.id.btnRefreshInfoHealth).setOnClickListener {
@@ -66,6 +71,10 @@ class InfoFragment : Fragment() {
         }
 
         PiperModernUi.apply(view)
+        view.findViewById<TextView>(R.id.tvInfoHeroTitle).apply {
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            textSize = 40f
+        }
         applySectionAccentBars(view)
         showHealthItems(view, listOf(
             InfoHealthItem("internet", getString(R.string.info_health_internet_title), getString(R.string.info_health_check_prompt), InfoHealthState.CHECKING),
@@ -113,7 +122,7 @@ class InfoFragment : Fragment() {
         item.findViewById<ImageView>(R.id.ivInfoSectionIcon).apply {
             setImageResource(section.icon)
             imageTintList = null
-            if (section.title == "ỨNG DỤNG") clearColorFilter() else setColorFilter(section.color)
+            setColorFilter(section.color)
         }
         val rows = item.findViewById<LinearLayout>(R.id.infoSectionRows)
         section.rows.forEachIndexed { index, row ->
@@ -163,9 +172,6 @@ class InfoFragment : Fragment() {
             .filter(String::isNotBlank)
             .distinct()
             .joinToString(" ")
-        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-        val debugBuild = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-
         return listOf(
             InfoSection(
                 title = "THIẾT BỊ",
@@ -175,17 +181,6 @@ class InfoFragment : Fragment() {
                 rows = listOf(
                     InfoRow("Thiết bị", model),
                     InfoRow("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
-                )
-            ),
-            InfoSection(
-                title = "ỨNG DỤNG",
-                summary = "PiperOS Tool ${AppVersion.name(context)}",
-                icon = R.drawable.a3tn,
-                color = color("#34D399"),
-                rows = listOf(
-                    InfoRow("Phiên bản", packageInfo.versionName ?: AppVersion.name(context)),
-                    InfoRow("Bản dựng", if (debugBuild) "Debug" else "Release"),
-                    InfoRow("Package", context.packageName)
                 )
             ),
             InfoSection(
@@ -342,9 +337,47 @@ class InfoFragment : Fragment() {
         InfoHealthState.UNAVAILABLE -> color("#EF4444")
     }
 
-    private fun isDarkTheme(): Boolean =
-        resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
+    private fun isDarkTheme(): Boolean = PiperModernUi.isDark(requireContext())
+
+    override fun onResume() {
+        super.onResume()
+        requestInfoRefreshRate()
+    }
+
+    override fun onPause() {
+        restorePreferredRefreshRate()
+        super.onPause()
+    }
+
+    private fun requestInfoRefreshRate() {
+        val window = activity?.window ?: return
+        if (originalPreferredRefreshRate != null) return
+        val attributes = window.attributes
+        originalPreferredRefreshRate = attributes.preferredRefreshRate
+        val display = if (android.os.Build.VERSION.SDK_INT >= 30) {
+            activity?.display
+        } else {
+            @Suppress("DEPRECATION")
+            activity?.windowManager?.defaultDisplay
+        } ?: return
+        val target = if (android.os.Build.VERSION.SDK_INT >= 23) {
+            display.supportedModes
+                .map { it.refreshRate }
+                .filter { it in 60f..120f }
+                .maxOrNull()
+        } else {
+            display.refreshRate.takeIf { it in 60f..120f }
+        } ?: return
+        window.attributes = attributes.apply { preferredRefreshRate = target }
+    }
+
+    private fun restorePreferredRefreshRate() {
+        val previous = originalPreferredRefreshRate ?: return
+        activity?.window?.let { window ->
+            window.attributes = window.attributes.apply { preferredRefreshRate = previous }
+        }
+        originalPreferredRefreshRate = null
+    }
 
     private fun color(value: String): Int = Color.parseColor(value)
 
