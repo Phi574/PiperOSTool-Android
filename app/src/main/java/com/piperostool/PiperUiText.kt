@@ -24,11 +24,17 @@ object PiperUiText {
         }
     }
 
-    fun translate(context: Context, value: String): String {
+    /** Translates labels covered by the built-in dictionary without Android resources. */
+    fun translate(value: String): String {
         exact[value]?.let { return it }
         dynamic.forEach { (pattern, replacement) ->
             if (pattern.containsMatchIn(value)) return pattern.replace(value, replacement)
         }
+        return value
+    }
+
+    fun translate(context: Context, value: String): String {
+        translate(value).takeIf { it != value }?.let { return it }
         val resourceId = resourceIdsByVietnameseText(context)[value] ?: return value
         return runCatching { context.getString(resourceId) }.getOrDefault(value)
     }

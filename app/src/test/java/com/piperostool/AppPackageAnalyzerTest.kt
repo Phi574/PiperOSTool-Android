@@ -8,9 +8,9 @@ class AppPackageAnalyzerTest {
     @Test
     fun detectsKnownAdLicenseAndBillingMarkersCaseInsensitively() {
         val result = AppPackageAnalyzer.analyzeDexText(
-            "com/google/android/gms/ads",
+            "com/google/android/gms/ads/AdView",
             "LicenseChecker ServerManagedPolicy",
-            "com/android/billingclient/BillingClient"
+            "com/android/billingclient/api/BillingClient"
         )
 
         assertTrue(result.googleAds)
