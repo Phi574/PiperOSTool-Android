@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
@@ -29,6 +30,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -39,6 +41,9 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -49,6 +54,7 @@ import java.util.UUID
 class BetaTwoFactorActivity : AppCompatActivity() {
     companion object {
         private const val TOKEN_CACHE_KEY = "latest_accounts_v1"
+        private const val TOKEN_RENDER_BATCH_SIZE = 6
     }
 
     private data class Token(
@@ -71,12 +77,16 @@ class BetaTwoFactorActivity : AppCompatActivity() {
     private val countdownViews = mutableMapOf<String, TextView>()
     private val currentCodes = mutableMapOf<String, String>()
     private val codeSteps = mutableMapOf<String, Long>()
+    private val visibleCodeRect = Rect()
     private lateinit var list: LinearLayout
     private lateinit var status: TextView
     private lateinit var addBubble: MaterialButton
     private lateinit var searchInput: EditText
     private var searchQuery = ""
     private var loading = false
+    private var renderGeneration = 0
+    private var remoteSnapshotGeneration = 0L
+    private var hasReceivedServerSnapshot = false
     private var listener: com.google.firebase.firestore.ListenerRegistration? = null
     private val migrationChunks = mutableMapOf<Int, List<GoogleAuthMigrationCodec.Entry>>()
     private var migrationBatchId: Long? = null
@@ -169,69 +179,80 @@ class BetaTwoFactorActivity : AppCompatActivity() {
             status.text = "Hãy đăng nhập PiperOS để đồng bộ tài khoản 2FA."
             addBubble.isEnabled = false
         } else {
-            restoreCachedTokens()
-            listener = firestore.collection("users").document(uid).collection("totpAccounts")
-                .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
-                    if (error != null) {
-                        status.text = syncFailureMessage(error)
-                        return@addSnapshotListener
-                    }
-                    val result = snapshot ?: run {
-                        status.text = syncFailureMessage(null)
-                        return@addSnapshotListener
-                    }
-                    if (result.metadata.isFromCache) {
-                        status.text = cachedSyncMessage()
-                        return@addSnapshotListener
-                    }
+            status.text = "Đang mở bản sao 2FA trên thiết bị…"
+            restoreCachedTokens { observeRemoteTokens(uid) }
+        }
+    }
 
-                    // A server-confirmed snapshot is authoritative: this also removes cached
-                    // accounts that were deleted from Firestore while the device was offline.
-                    val latest = result.documents.mapNotNull(::tokenFromDocument)
+    private fun observeRemoteTokens(uid: String) {
+        listener = firestore.collection("users").document(uid).collection("totpAccounts")
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) {
+                    status.text = syncFailureMessage(error)
+                    return@addSnapshotListener
+                }
+                val result = snapshot ?: run {
+                    status.text = syncFailureMessage(null)
+                    return@addSnapshotListener
+                }
+                if (result.metadata.isFromCache) {
+                    status.text = cachedSyncMessage()
+                    return@addSnapshotListener
+                }
+
+                val generation = ++remoteSnapshotGeneration
+                lifecycleScope.launch {
+                    val latest = withContext(Dispatchers.Default) {
+                        result.documents.mapNotNull(::tokenFromDocument)
+                    }
+                    if (generation != remoteSnapshotGeneration || isFinishing || isDestroyed) return@launch
                     val changed = tokens.sortedBy { it.id } != latest.sortedBy { it.id }
                     if (changed) {
                         tokens.clear()
                         tokens.addAll(latest)
-                        persistTokenCache()
                         renderTokens()
-                    } else if (!hasTokenCache()) {
-                        persistTokenCache()
                     }
+                    if (changed || !hasReceivedServerSnapshot) persistTokenCacheAsync(latest)
+                    hasReceivedServerSnapshot = true
                     status.text = if (tokens.isEmpty()) {
                         "Chưa có tài khoản 2FA. Nhấn + để thêm. Đã xác nhận với Firebase."
                     } else {
                         "${tokens.size} tài khoản · đã đồng bộ với Firebase"
                     }
                 }
+            }
+    }
+
+    private fun restoreCachedTokens(onFinished: () -> Unit) {
+        lifecycleScope.launch {
+            val cachedResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val source = AccountDataScope.preferences(
+                        this@BetaTwoFactorActivity,
+                        "PiperTwoFactorCache"
+                    ).getString(TOKEN_CACHE_KEY, null) ?: return@runCatching null
+                    parseCachedTokens(source)
+                }
+            }
+            cachedResult.onSuccess { restored ->
+                if (restored != null) {
+                    tokens.clear()
+                    tokens.addAll(restored)
+                    status.text = cachedSyncMessage()
+                    renderTokens()
+                }
+            }.onFailure {
+                status.text = "Bản sao 2FA trên thiết bị không đọc được; đang chờ đồng bộ Firebase."
+            }
+            if (!isFinishing && !isDestroyed) onFinished()
         }
     }
 
-    private fun restoreCachedTokens() {
-        val cached = runCatching {
-            AccountDataScope.preferences(this, "PiperTwoFactorCache")
-                .getString(TOKEN_CACHE_KEY, null)
-        }.getOrNull() ?: return
-        runCatching { parseCachedTokens(cached) }
-            .onSuccess { restored ->
-                tokens.clear()
-                tokens.addAll(restored)
-                status.text = cachedSyncMessage()
-                renderTokens()
-            }
-            .onFailure {
-                status.text = "Bản sao 2FA trên thiết bị không đọc được; đang chờ đồng bộ Firebase."
-            }
-    }
-
-    private fun hasTokenCache(): Boolean = runCatching {
-        AccountDataScope.preferences(this, "PiperTwoFactorCache").contains(TOKEN_CACHE_KEY)
-    }.getOrDefault(false)
-
     /** Stores only the latest account set. AccountDataScope encrypts values with Android Keystore. */
-    private fun persistTokenCache() {
+    private fun persistTokenCache(snapshot: List<Token> = tokens.toList()) {
         runCatching {
             val array = JSONArray().apply {
-                tokens.forEach { token ->
+                snapshot.forEach { token ->
                     put(JSONObject()
                         .put("id", token.id)
                         .put("label", token.label)
@@ -250,6 +271,10 @@ class BetaTwoFactorActivity : AppCompatActivity() {
         }.onFailure {
             android.util.Log.w("PiperOS2FA", "Could not store encrypted account cache", it)
         }
+    }
+
+    private fun persistTokenCacheAsync(snapshot: List<Token> = tokens.toList()) {
+        lifecycleScope.launch(Dispatchers.IO) { persistTokenCache(snapshot) }
     }
 
     private fun parseCachedTokens(source: String): List<Token> {
@@ -646,7 +671,7 @@ class BetaTwoFactorActivity : AppCompatActivity() {
                     tokens.removeAll { it.id == token.id }
                     tokens += token
                 }
-                persistTokenCache()
+                persistTokenCacheAsync()
                 renderTokens()
                 status.text = "Đã nhập ${imported.size} tài khoản 2FA"
                 return
@@ -797,7 +822,7 @@ class BetaTwoFactorActivity : AppCompatActivity() {
                 addBubble.isEnabled = true
                 tokens.removeAll { it.id == token.id }
                 tokens += token
-                persistTokenCache()
+                persistTokenCacheAsync()
                 renderTokens()
                 status.text = "Đã đồng bộ ${token.label}"
             }
@@ -810,7 +835,7 @@ class BetaTwoFactorActivity : AppCompatActivity() {
             firestore.collection("users").document(uid).collection("totpAccounts").document(token.id).delete()
                 .addOnSuccessListener {
                     tokens.removeAll { it.id == token.id }
-                    persistTokenCache()
+                    persistTokenCacheAsync()
                     renderTokens()
                     status.text = "Đã xóa ${token.label} và cập nhật bản sao trên thiết bị."
                 }
@@ -819,6 +844,7 @@ class BetaTwoFactorActivity : AppCompatActivity() {
     }
 
     private fun renderTokens() {
+        val generation = ++renderGeneration
         list.removeAllViews()
         codeViews.clear()
         countdownViews.clear()
@@ -830,110 +856,125 @@ class BetaTwoFactorActivity : AppCompatActivity() {
             })
             return
         }
-        visibleTokens.forEach { token ->
-            val card = com.google.android.material.card.MaterialCardView(this).apply {
-                radius = dp(20).toFloat()
-                cardElevation = 0f
-                strokeWidth = dp(1)
-                strokeColor = PiperModernUi.borderColor(this@BetaTwoFactorActivity)
-                setCardBackgroundColor(PiperModernUi.surfaceColor(this@BetaTwoFactorActivity))
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
-            }
-            val content = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(15), dp(16), dp(14))
-            }
-            card.addView(content)
+        renderTokenBatch(visibleTokens, 0, generation)
+    }
 
-            val heading = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            titles.addView(text(token.label, 16, true))
-            titles.addView(text(
-                when (token.type) {
-                    "HOTP" -> "HOTP · bộ đếm ${token.counter}"
-                    "STEAM" -> "Steam Guard · 5 ký tự"
-                    else -> "${token.algorithm} · ${token.digits} số · ${token.period} giây"
-                }, 12, false, 3
-            ))
-            heading.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
-            val remove = MaterialButton(this).apply {
-                text = "Xóa"
-                isAllCaps = false
-                minWidth = dp(0)
-                minHeight = dp(38)
-                insetTop = 0
-                insetBottom = 0
-                setPadding(dp(12), 0, dp(12), 0)
-                setOnClickListener { deleteToken(token) }
-            }
-            heading.addView(remove)
-            content.addView(heading)
-
-            val codePanel = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                setTag(R.id.piper_preserve_modern_colors, true)
-                background = rounded(
-                    ColorUtils.blendARGB(
-                        PiperModernUi.surfaceColor(this@BetaTwoFactorActivity),
-                        PiperModernUi.borderColor(this@BetaTwoFactorActivity),
-                        0.28f
-                    ),
-                    PiperModernUi.borderColor(this@BetaTwoFactorActivity),
-                    16
-                )
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                    topMargin = dp(12)
-                }
-            }
-            val code = TextView(this).apply {
-                textSize = 32f
-                setTextColor(PiperModernUi.accentColor(this@BetaTwoFactorActivity))
-                typeface = Typeface.MONOSPACE
-                gravity = Gravity.CENTER
-                setPadding(0, dp(4), 0, dp(2))
-                letterSpacing = 0.08f
-                setTag(R.id.piper_preserve_modern_colors, true)
-                contentDescription = "Mã xác minh, chạm để sao chép"
-                setOnClickListener { copyCode(token.id) }
-            }
-            codeViews[token.id] = code
-            codePanel.addView(code)
-            val countdown = text("", 11, false).apply { gravity = Gravity.CENTER }
-            countdownViews[token.id] = countdown
-            codePanel.addView(countdown)
-            content.addView(codePanel)
-            if (token.type == "HOTP" || !token.autoRefresh) {
-                val refresh = MaterialButton(this).apply {
-                    text = if (token.type == "HOTP") "Tạo mã kế tiếp" else "Làm mới mã"
-                    isAllCaps = false
-                    setOnClickListener {
-                        if (token.type == "HOTP") generateHotpNext(token, this)
-                        else {
-                            currentCodes[token.id] = codeFor(token)
-                            codeSteps[token.id] = System.currentTimeMillis() / 1000 / token.period
-                            code.text = currentCodes[token.id]
-                            countdown.text = "Đã làm mới thủ công · chạm mã để sao chép"
-                        }
-                    }
-                }
-                content.addView(refresh, LinearLayout.LayoutParams(-1, dp(44)).apply {
-                    topMargin = dp(10)
-                })
-            }
-            PiperModernUi.apply(card)
-            list.addView(card)
+    private fun renderTokenBatch(visibleTokens: List<Token>, start: Int, generation: Int) {
+        if (generation != renderGeneration || isFinishing || isDestroyed) return
+        val end = minOf(start + TOKEN_RENDER_BATCH_SIZE, visibleTokens.size)
+        for (index in start until end) {
+            list.addView(createTokenCard(visibleTokens[index]))
         }
         refreshTokenCodes()
+        if (end < visibleTokens.size) {
+            list.postOnAnimation { renderTokenBatch(visibleTokens, end, generation) }
+        }
+    }
+
+    private fun createTokenCard(token: Token): com.google.android.material.card.MaterialCardView {
+        val card = com.google.android.material.card.MaterialCardView(this).apply {
+            radius = dp(20).toFloat()
+            cardElevation = 0f
+            strokeWidth = dp(1)
+            strokeColor = PiperModernUi.borderColor(this@BetaTwoFactorActivity)
+            setCardBackgroundColor(PiperModernUi.surfaceColor(this@BetaTwoFactorActivity))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(14))
+        }
+        card.addView(content)
+
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(text(token.label, 16, true))
+        titles.addView(text(
+            when (token.type) {
+                "HOTP" -> "HOTP · bộ đếm ${token.counter}"
+                "STEAM" -> "Steam Guard · 5 ký tự"
+                else -> "${token.algorithm} · ${token.digits} số · ${token.period} giây"
+            }, 12, false, 3
+        ))
+        heading.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        val remove = MaterialButton(this).apply {
+            text = "Xóa"
+            isAllCaps = false
+            minWidth = dp(0)
+            minHeight = dp(38)
+            insetTop = 0
+            insetBottom = 0
+            setPadding(dp(12), 0, dp(12), 0)
+            setOnClickListener { deleteToken(token) }
+        }
+        heading.addView(remove)
+        content.addView(heading)
+
+        val codePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setTag(R.id.piper_preserve_modern_colors, true)
+            background = rounded(
+                ColorUtils.blendARGB(
+                    PiperModernUi.surfaceColor(this@BetaTwoFactorActivity),
+                    PiperModernUi.borderColor(this@BetaTwoFactorActivity),
+                    0.28f
+                ),
+                PiperModernUi.borderColor(this@BetaTwoFactorActivity),
+                16
+            )
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+        }
+        val code = TextView(this).apply {
+            textSize = 32f
+            setTextColor(PiperModernUi.accentColor(this@BetaTwoFactorActivity))
+            typeface = Typeface.MONOSPACE
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(2))
+            letterSpacing = 0.08f
+            setTag(R.id.piper_preserve_modern_colors, true)
+            setTag(R.id.piper_auto_font_ignore, true)
+            contentDescription = "Mã xác minh, chạm để sao chép"
+            setOnClickListener { copyCode(token.id) }
+        }
+        codeViews[token.id] = code
+        codePanel.addView(code)
+        val countdown = text("", 11, false).apply { gravity = Gravity.CENTER }
+        countdownViews[token.id] = countdown
+        codePanel.addView(countdown)
+        content.addView(codePanel)
+        if (token.type == "HOTP" || !token.autoRefresh) {
+            val refresh = MaterialButton(this).apply {
+                text = if (token.type == "HOTP") "Tạo mã kế tiếp" else "Làm mới mã"
+                isAllCaps = false
+                setOnClickListener {
+                    if (token.type == "HOTP") generateHotpNext(token, this)
+                    else {
+                        currentCodes[token.id] = codeFor(token)
+                        codeSteps[token.id] = System.currentTimeMillis() / 1000 / token.period
+                        code.text = currentCodes[token.id]
+                        countdown.text = "Đã làm mới thủ công · chạm mã để sao chép"
+                    }
+                }
+            }
+            content.addView(refresh, LinearLayout.LayoutParams(-1, dp(44)).apply {
+                topMargin = dp(10)
+            })
+        }
+        PiperModernUi.apply(card)
+        PiperAutoFont.apply(card)
+        return card
     }
 
     private fun refreshTokenCodes() {
         val now = System.currentTimeMillis() / 1000
         tokens.forEach { token ->
+            val codeView = codeViews[token.id] ?: return@forEach
+            if (!codeView.getGlobalVisibleRect(visibleCodeRect)) return@forEach
             val left = token.period - (now % token.period).toInt()
             val code = when {
                 token.type == "HOTP" -> currentCodes[token.id] ?: "------"
@@ -943,7 +984,7 @@ class BetaTwoFactorActivity : AppCompatActivity() {
                     codeFor(token)
                 }
             }
-            codeViews[token.id]?.text = code
+            codeView.text = code
             countdownViews[token.id]?.text = when {
                 token.type == "HOTP" -> "Bấm tạo mã để dùng bộ đếm ${token.counter} · mỗi lần tạo sẽ tăng bộ đếm"
                 token.autoRefresh -> "Mã mới sau $left giây · chạm mã để sao chép"
@@ -977,7 +1018,7 @@ class BetaTwoFactorActivity : AppCompatActivity() {
             currentCodes[token.id] = result.first
             val index = tokens.indexOfFirst { it.id == token.id }
             if (index >= 0) tokens[index] = token.copy(counter = result.second)
-            persistTokenCache()
+            persistTokenCacheAsync()
             renderTokens()
             Toast.makeText(this, "Đã tạo mã HOTP", Toast.LENGTH_SHORT).show()
         }.addOnFailureListener {

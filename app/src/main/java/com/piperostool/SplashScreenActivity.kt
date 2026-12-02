@@ -73,9 +73,6 @@ class SplashScreenActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_start_screen)
 
-        // 1. ÁP DỤNG HÌNH NỀN TÙY CHỈNH NGAY LẬP TỨC
-        applyCustomBackground()
-
         appNameTextView = findViewById(R.id.appNameTextView)
         developerTextView = findViewById(R.id.developerTextView)
 
@@ -83,34 +80,6 @@ class SplashScreenActivity : AppCompatActivity() {
         setupBiometric()
 
         startStartupIntro()
-    }
-
-    // ==========================================================
-    // HÀM ÁP DỤNG HÌNH NỀN TÙY CHỈNH
-    // ==========================================================
-    private fun applyCustomBackground() {
-        val prefs = AccountDataScope.preferences(this, "PiperPrefs")
-        val hasCustomBg = prefs.getBoolean("has_custom_bg", false)
-
-        // Lấy trực tiếp lớp gốc ngoài cùng của màn hình
-        val bgView = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-
-        if (hasCustomBg) {
-            try {
-                // Đọc file ảnh custom_bg.jpg từ bộ nhớ kín của app
-                val file = AccountDataScope.file(this, "appearance", "custom_bg.jpg")
-                if (file.exists()) {
-                    val drawable = android.graphics.drawable.Drawable.createFromPath(file.absolutePath)
-                    bgView.background = drawable
-                } else {
-                    bgView.setBackgroundResource(R.drawable.backgroud)
-                }
-            } catch (e: Exception) {
-                bgView.setBackgroundResource(R.drawable.backgroud)
-            }
-        } else {
-            bgView.setBackgroundResource(R.drawable.backgroud)
-        }
     }
 
     private val permissionSetupLauncher = registerForActivityResult(
@@ -126,11 +95,31 @@ class SplashScreenActivity : AppCompatActivity() {
         appNameTextView.visibility = android.view.View.GONE
         developerTextView.visibility = android.view.View.GONE
         findViewById<android.widget.ProgressBar>(R.id.startupCheckProgress).visibility = android.view.View.VISIBLE
-        setStartupStep("Đang kiểm tra Internet…")
-        setStartupLine(R.id.startupInternetStatus, "Internet", InfoHealthState.CHECKING, "Đang kiểm tra")
-        setStartupLine(R.id.startupGithubStatus, "GitHub", InfoHealthState.CHECKING, "Chờ kiểm tra")
-        setStartupLine(R.id.startupFirebaseStatus, "Firebase Auth", InfoHealthState.CHECKING, "Chờ kiểm tra")
-        setStartupLine(R.id.startupUpdateStatus, "Bản cập nhật", InfoHealthState.CHECKING, "Chờ kiểm tra")
+        setStartupStep(getString(R.string.startup_step_checking_internet))
+        setStartupLine(
+            R.id.startupInternetStatus,
+            getString(R.string.info_health_internet_title),
+            InfoHealthState.CHECKING,
+            getString(R.string.startup_checking)
+        )
+        setStartupLine(
+            R.id.startupGithubStatus,
+            getString(R.string.info_health_github_title),
+            InfoHealthState.CHECKING,
+            getString(R.string.startup_waiting_check)
+        )
+        setStartupLine(
+            R.id.startupFirebaseStatus,
+            getString(R.string.info_health_firebase_title),
+            InfoHealthState.CHECKING,
+            getString(R.string.startup_waiting_check)
+        )
+        setStartupLine(
+            R.id.startupUpdateStatus,
+            getString(R.string.startup_update_title),
+            InfoHealthState.CHECKING,
+            getString(R.string.startup_waiting_check)
+        )
 
         lifecycleScope.launch {
             try {
@@ -139,24 +128,24 @@ class SplashScreenActivity : AppCompatActivity() {
                 if (internet.state == InfoHealthState.UNAVAILABLE) {
                     startupCheckInProgress = false
                     findViewById<android.widget.ProgressBar>(R.id.startupCheckProgress).visibility = android.view.View.GONE
-                    setStartupStep("Không có kết nối Internet")
+                    setStartupStep(getString(R.string.startup_step_no_internet))
                     showOfflineChoice()
                     return@launch
                 }
 
-                setStartupStep("Đang kiểm tra GitHub…")
+                setStartupStep(getString(R.string.startup_step_checking_github))
                 showStartupResult(
                     R.id.startupGithubStatus,
                     InfoConnectivityChecker.checkGitHubNow(this@SplashScreenActivity)
                 )
 
-                setStartupStep("Đang kiểm tra Firebase Auth…")
+                setStartupStep(getString(R.string.startup_step_checking_firebase))
                 showStartupResult(
                     R.id.startupFirebaseStatus,
                     InfoConnectivityChecker.checkFirebaseAuthNow(this@SplashScreenActivity)
                 )
 
-                setStartupStep("Đang kiểm tra phiên bản cập nhật…")
+                setStartupStep(getString(R.string.startup_step_checking_update))
                 val latest = try {
                     withTimeout(20_000L) {
                         val available = AppUpdateRepository.releases()
@@ -176,31 +165,31 @@ class SplashScreenActivity : AppCompatActivity() {
                 when {
                     latest == null -> setStartupLine(
                         R.id.startupUpdateStatus,
-                        "Bản cập nhật",
+                        getString(R.string.startup_update_title),
                         InfoHealthState.UNAVAILABLE,
-                        "Không lấy được danh sách GitHub Releases"
+                        getString(R.string.startup_update_list_failure)
                     )
                     hasUpdate -> setStartupLine(
                         R.id.startupUpdateStatus,
-                        "Bản cập nhật",
+                        getString(R.string.startup_update_title),
                         InfoHealthState.SLOW,
-                        "Có phiên bản mới ${latest.tag}"
+                        getString(R.string.startup_update_available, latest.tag)
                     )
                     else -> setStartupLine(
                         R.id.startupUpdateStatus,
-                        "Bản cập nhật",
+                        getString(R.string.startup_update_title),
                         InfoHealthState.HEALTHY,
-                        "Đang dùng bản mới nhất"
+                        getString(R.string.startup_latest_version)
                     )
                 }
 
                 startupCheckInProgress = false
                 if (hasUpdate) {
                     findViewById<android.widget.ProgressBar>(R.id.startupCheckProgress).visibility = android.view.View.GONE
-                    setStartupStep("Đã kiểm tra xong")
+                    setStartupStep(getString(R.string.startup_step_complete))
                     showUpdateAvailable(latest)
                 } else {
-                    setStartupStep("Đã kiểm tra xong")
+                    setStartupStep(getString(R.string.startup_step_complete))
                     delay(750L)
                     continueToApp()
                 }
@@ -317,7 +306,7 @@ class SplashScreenActivity : AppCompatActivity() {
             InfoHealthState.HEALTHY -> Color.rgb(34, 197, 94)
             InfoHealthState.SLOW, InfoHealthState.WARNING -> Color.rgb(245, 158, 11)
             InfoHealthState.UNAVAILABLE -> Color.rgb(239, 68, 68)
-            InfoHealthState.CHECKING -> Color.argb(210, 255, 255, 255)
+            InfoHealthState.CHECKING -> PiperModernUi.secondaryTextColor(this)
         }
         val dot = when (state) {
             InfoHealthState.HEALTHY -> "●"
@@ -332,17 +321,20 @@ class SplashScreenActivity : AppCompatActivity() {
     }
 
     private fun setStartupStep(message: String) {
-        findViewById<TextView>(R.id.startupCurrentStep).text = message
+        findViewById<TextView>(R.id.startupCurrentStep).apply {
+            text = message
+            setTextColor(PiperModernUi.textColor(this@SplashScreenActivity))
+        }
     }
 
     private fun showOfflineChoice() {
         PiperDialog.showCustom(
             context = this,
-            title = "Không có kết nối Internet",
-            message = "Bạn muốn tiếp tục Offline hay thử lại toàn bộ quy trình kiểm tra?",
+            title = getString(R.string.startup_offline_dialog_title),
+            message = getString(R.string.startup_offline_dialog_message),
             icon = R.drawable.ic_browser_globe,
-            positiveLabel = "Thử lại",
-            negativeLabel = "Tiếp tục Offline",
+            positiveLabel = getString(R.string.startup_retry),
+            negativeLabel = getString(R.string.startup_continue_offline),
             onPositive = {
                 startStartupChecks()
                 true
@@ -361,11 +353,11 @@ class SplashScreenActivity : AppCompatActivity() {
             .take(420)
         PiperDialog.showCustom(
             context = this,
-            title = "Có phiên bản mới ${release.tag}",
-            message = notes.ifBlank { "Đã có phiên bản PiperOS Tool mới trên GitHub Releases." },
+            title = getString(R.string.startup_update_dialog_title, release.tag),
+            message = notes.ifBlank { getString(R.string.startup_update_dialog_fallback) },
             icon = R.drawable.details,
-            positiveLabel = "Cập nhật",
-            negativeLabel = "Bỏ qua",
+            positiveLabel = getString(R.string.startup_update_action),
+            negativeLabel = getString(R.string.startup_skip_update),
             onPositive = {
                 updateActivityLauncher.launch(Intent(this, AppUpdateActivity::class.java))
                 true
@@ -510,7 +502,7 @@ class SplashScreenActivity : AppCompatActivity() {
                     super.onAuthenticationSucceeded(result)
                     biometricPromptActive = false
                     biometricRequired = false
-                    Toast.makeText(applicationContext, "Xác thực thành công!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(applicationContext, R.string.startup_biometric_success, Toast.LENGTH_SHORT).show()
                     navigateTo(HomeActivity::class.java)
                 }
 
@@ -525,9 +517,9 @@ class SplashScreenActivity : AppCompatActivity() {
                     biometricRequired = true
                     val message = if (errorCode == BiometricPrompt.ERROR_CANCELED ||
                         errorCode == BiometricPrompt.ERROR_USER_CANCELED) {
-                        "Xác thực tạm dừng. Mở khóa ứng dụng để quét vân tay lại."
+                        getString(R.string.startup_biometric_cancelled)
                     } else {
-                        "Chưa xác thực được vân tay: $errString. Mở lại để thử lại."
+                        getString(R.string.startup_biometric_error, errString)
                     }
                     setStartupStep(message)
                     Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
@@ -539,21 +531,21 @@ class SplashScreenActivity : AppCompatActivity() {
 
                 override fun onAuthenticationFailed() {
                     super.onAuthenticationFailed()
-                    Toast.makeText(applicationContext, "Vân tay không đúng.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(applicationContext, R.string.startup_biometric_failed, Toast.LENGTH_SHORT).show()
                 }
             })
 
         promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Xác thực vân tay")
-            .setSubtitle("Mở khóa PiperOS Tool")
+            .setTitle(getString(R.string.startup_biometric_title))
+            .setSubtitle(getString(R.string.startup_biometric_subtitle))
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-            .setNegativeButtonText("Thoát")
+            .setNegativeButtonText(getString(R.string.startup_biometric_exit))
             .build()
     }
 
     private fun requestBiometricUnlock() {
         biometricRequired = true
-        setStartupStep("Đang chờ xác thực vân tay…")
+        setStartupStep(getString(R.string.startup_biometric_waiting))
         showBiometricPromptIfReady()
     }
 
@@ -563,7 +555,12 @@ class SplashScreenActivity : AppCompatActivity() {
         runCatching { biometricPrompt.authenticate(promptInfo) }
             .onFailure { error ->
                 biometricPromptActive = false
-                setStartupStep("Không mở được xác thực vân tay: ${error.message ?: "hãy thử lại"}")
+                setStartupStep(
+                    getString(
+                        R.string.startup_biometric_open_error,
+                        error.message ?: getString(R.string.startup_retry).lowercase()
+                    )
+                )
             }
     }
 

@@ -483,7 +483,7 @@ class AppUpdateActivity : AppCompatActivity() {
         val scrim = root.findViewById<View>(R.id.updateProgramScrim)
         val cards = root.findViewById<LinearLayout>(R.id.updateProgramCards)
         val accent = PiperModernUi.accentColor(this)
-        val surface = PiperModernUi.surfaceColor(this)
+        val surface = PiperModernUi.dialogSurfaceColor(this)
         val paleAccent = ColorUtils.blendARGB(surface, accent, if (PiperModernUi.isDark(this)) 0.24f else 0.12f)
         val radius = dp(24).toFloat()
         panel.background = GradientDrawable().apply {
@@ -591,7 +591,7 @@ class AppUpdateActivity : AppCompatActivity() {
         val checkButton = root.findViewById<MaterialButton>(R.id.programChannelCheckButton)
         val whatsNew = root.findViewById<TextView>(R.id.programChannelWhatsNew)
         val accent = PiperModernUi.accentColor(this)
-        val surface = PiperModernUi.surfaceColor(this)
+        val surface = PiperModernUi.dialogSurfaceColor(this)
         card.setCardBackgroundColor(surface)
         card.strokeColor = PiperModernUi.borderColor(this)
         card.strokeWidth = dp(1)

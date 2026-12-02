@@ -2,9 +2,8 @@
   "schemaVersion": 1,
   "screenId": "lock_screen",
   "layout": {
-    "type": "frame", "id": "lockRoot", "width": "match", "height": "match", "background": "@drawable/backgroud",
+    "type": "frame", "id": "lockRoot", "width": "match", "height": "match", "background": "@null",
     "children": [
-      { "type": "view", "id": "modernAuthOverlay", "width": "match", "height": "match", "background": "@drawable/bg_auth_overlay" },
       { "type": "linear", "id": "btnLogout", "width": "wrap", "height": 48, "layoutGravity": "top|end", "margin": [0, 10, 12, 0], "background": "?attr/selectableItemBackgroundBorderless", "gravity": "center", "orientation": "horizontal", "padding": [8, 4], "children": [
         { "type": "text", "width": "wrap", "height": "wrap", "text": "@string/auth_logout", "textColor": "#FF8A80", "textSize": 13 },
         { "type": "image", "width": 20, "height": 20, "margin": [6, 0, 0, 0], "src": "@drawable/exit" }

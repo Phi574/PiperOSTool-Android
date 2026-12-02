@@ -596,73 +596,12 @@
                         <TextView
                             android:id="@+id/tvFontValue"
                             style="@style/SettingsRowSubtitle"
-                            android:text="@string/settings_font_bilingual" />
+                            android:text="@string/settings_font_system" />
                     </LinearLayout>
 
                     <ImageView style="@style/SettingsChevron" />
                 </LinearLayout>
 
-                <View style="@style/SettingsDivider" />
-
-                <LinearLayout
-                    android:id="@+id/layoutChangeBackground"
-                    style="@style/SettingsRow"
-                    android:background="?attr/selectableItemBackground">
-
-                    <FrameLayout
-                        android:id="@+id/backgroundIconContainer"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:background="@drawable/bg_appearance_icon">
-                        <ImageView
-                            android:id="@+id/backgroundSettingsIcon"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@android:drawable/ic_menu_gallery"
-                            app:tint="@color/white" />
-                    </FrameLayout>
-
-                    <LinearLayout style="@style/SettingsRowTextGroup">
-                        <TextView
-                            style="@style/SettingsRowTitle"
-                            android:text="Hình nền" />
-                        <TextView
-                            android:id="@+id/tvCurrentBackground"
-                            style="@style/SettingsRowSubtitle"
-                            android:text="Mặc định" />
-                    </LinearLayout>
-
-                    <ImageView style="@style/SettingsChevron" />
-                </LinearLayout>
-
-                <View style="@style/SettingsDivider" />
-
-                <LinearLayout
-                    android:id="@+id/layoutResetBackground"
-                    style="@style/SettingsActionRow"
-                    android:background="?attr/selectableItemBackground">
-
-                    <FrameLayout
-                        android:id="@+id/resetBackgroundIconContainer"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:background="@drawable/bg_appearance_icon">
-                        <ImageView
-                            android:id="@+id/resetBackgroundSettingsIcon"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@android:drawable/ic_menu_revert"
-                            app:tint="@color/white" />
-                    </FrameLayout>
-
-                    <TextView
-                        style="@style/SettingsActionTitle"
-                        android:text="Khôi phục nền mặc định" />
-                </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

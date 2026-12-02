@@ -26,7 +26,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.ByteArrayInputStream
 import java.security.MessageDigest
+import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -359,9 +361,11 @@ class AppInspectionActivity : AppCompatActivity() {
         val path = packageInfo.applicationInfo?.sourceDir.orEmpty()
         val details = runCatching {
             val verification = ApkVerifier.Builder(File(path)).build().verify()
-            val cert = verification.signerCertificates.firstOrNull()
-                ?: throw IllegalStateException("Không có chứng chỉ ký APK.")
-            certificateDetails(verification, cert)
+            val certificates = signerCertificates(verification)
+            if (certificates.isEmpty()) {
+                throw IllegalStateException("Không có chứng chỉ ký APK.")
+            }
+            certificateDetails(verification, certificates)
         }.getOrElse { "Không đọc được chứng chỉ APK: ${it.localizedMessage ?: "lỗi không xác định"}" }
         PiperDialog.showMessage(
             context = this,
@@ -372,37 +376,96 @@ class AppInspectionActivity : AppCompatActivity() {
         )
     }
 
-    private fun certificateDetails(result: ApkVerifier.Result, cert: X509Certificate): String {
+    private fun signerCertificates(result: ApkVerifier.Result): List<X509Certificate> {
+        val candidates = mutableListOf<X509Certificate>()
+        fun addSafely(read: () -> X509Certificate?) {
+            runCatching(read).getOrNull()?.let(candidates::add)
+        }
+
+        // A v3.2 PQC signer may not expose a classical X.509 certificate.
+        // Do not fail the whole certificate report when one signer is null.
+        runCatching { result.signerCertificates }.getOrNull()?.forEach { certificate ->
+            addSafely { certificate }
+        }
+        runCatching { result.v1SchemeSigners }.getOrNull()?.forEach { signer ->
+            addSafely { signer.certificate }
+        }
+        runCatching { result.v2SchemeSigners }.getOrNull()?.forEach { signer ->
+            addSafely { signer.certificate }
+        }
+        runCatching { result.v3SchemeSigners }.getOrNull()?.forEach { signer ->
+            addSafely { signer.certificate }
+        }
+        runCatching { result.v31SchemeSigners }.getOrNull()?.forEach { signer ->
+            addSafely { signer.certificate }
+        }
+        runCatching { result.v32SchemeSigner }.getOrNull()?.let { signer ->
+            addSafely { signer.classicalSignerInfo.certificate }
+            addSafely { signer.pqcSignerInfo.certificate }
+        }
+
+        // PackageManager exposes the installed APK signer independently of the
+        // optional apksig scheme records, providing a reliable fallback on API 28+.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching {
+                val signingInfo = packageInfo.signingInfo ?: return@runCatching
+                (signingInfo.apkContentsSigners.orEmpty().asList() +
+                    signingInfo.signingCertificateHistory.orEmpty().asList())
+                    .forEach { signature ->
+                        addSafely {
+                            CertificateFactory.getInstance("X.509")
+                                .generateCertificate(ByteArrayInputStream(signature.toByteArray())) as? X509Certificate
+                        }
+                    }
+            }
+        }
+
+        return candidates.distinctBy { certificate ->
+            runCatching {
+                java.util.Base64.getEncoder().encodeToString(certificate.encoded)
+            }.getOrDefault("unreadable:${System.identityHashCode(certificate)}")
+        }
+    }
+
+    private fun certificateDetails(
+        result: ApkVerifier.Result,
+        certificates: List<X509Certificate>
+    ): String {
         val schemes = buildList {
             if (result.isVerifiedUsingV1Scheme) add("V1")
             if (result.isVerifiedUsingV2Scheme) add("V2")
             if (result.isVerifiedUsingV3Scheme) add("V3")
+            if (result.isVerifiedUsingV31Scheme) add("V3.1")
+            if (result.isVerifiedUsingV32Scheme) add("V3.2")
         }.ifEmpty { listOf("Không xác định") }.joinToString(", ")
-        val encoded = cert.encoded
-        val hashes = listOf("MD5", "SHA-1", "SHA-224", "SHA-256", "SHA-384", "SHA-512")
-            .joinToString("\n") { algorithm ->
-                val value = runCatching { digest(algorithm, encoded) }.getOrElse { "Không hỗ trợ" }
-                "$algorithm: $value"
-            }
-        val crc = CRC32().apply { update(encoded) }.value
-        val base64Certificate = java.util.Base64.getEncoder().encodeToString(encoded)
-        val publicKey = java.util.Base64.getEncoder().encodeToString(cert.publicKey.encoded)
-        return listOf(
-            "Phiên bản lược đồ: $schemes",
-            "Kiểu: X.509",
-            "Phiên bản chứng chỉ: ${cert.version}",
-            "Số seri: ${cert.serialNumber.toString(16)}",
-            "Thuật toán chữ ký: ${cert.sigAlgName} (${cert.sigAlgOID})",
-            "Chủ thể: ${cert.subjectX500Principal.name}",
-            "Đơn vị phát hành: ${cert.issuerX500Principal.name}",
-            "Có hiệu lực từ: ${dateTime(cert.notBefore.time)}",
-            "Có hiệu lực đến: ${dateTime(cert.notAfter.time)}",
-            hashes,
-            "CRC32: ${java.lang.String.format(Locale.ROOT, "%08x", crc)}",
-            "Số byte chứng chỉ: ${encoded.size}",
-            "Chứng chỉ (Base64):\n$base64Certificate",
-            "Khóa công cộng (Base64):\n$publicKey"
-        ).joinToString("\n\n")
+        val certificateDetails = certificates.mapIndexed { index, cert ->
+            val encoded = cert.encoded
+            val hashes = listOf("MD5", "SHA-1", "SHA-224", "SHA-256", "SHA-384", "SHA-512")
+                .joinToString("\n") { algorithm ->
+                    val value = runCatching { digest(algorithm, encoded) }.getOrElse { "Không hỗ trợ" }
+                    "$algorithm: $value"
+                }
+            val crc = CRC32().apply { update(encoded) }.value
+            val base64Certificate = java.util.Base64.getEncoder().encodeToString(encoded)
+            val publicKey = java.util.Base64.getEncoder().encodeToString(cert.publicKey.encoded)
+            buildList {
+                if (certificates.size > 1) add("Chứng chỉ ký ${index + 1}")
+                add("Kiểu: X.509")
+                add("Phiên bản chứng chỉ: ${cert.version}")
+                add("Số seri: ${cert.serialNumber.toString(16)}")
+                add("Thuật toán chữ ký: ${cert.sigAlgName} (${cert.sigAlgOID})")
+                add("Chủ thể: ${cert.subjectX500Principal.name}")
+                add("Đơn vị phát hành: ${cert.issuerX500Principal.name}")
+                add("Có hiệu lực từ: ${dateTime(cert.notBefore.time)}")
+                add("Có hiệu lực đến: ${dateTime(cert.notAfter.time)}")
+                add(hashes)
+                add("CRC32: ${java.lang.String.format(Locale.ROOT, "%08x", crc)}")
+                add("Số byte chứng chỉ: ${encoded.size}")
+                add("Chứng chỉ (Base64):\n$base64Certificate")
+                add("Khóa công cộng (Base64):\n$publicKey")
+            }.joinToString("\n")
+        }
+        return (listOf("Phiên bản lược đồ: $schemes") + certificateDetails).joinToString("\n\n")
     }
 
     private fun addFact(container: LinearLayout, title: String, value: String) {

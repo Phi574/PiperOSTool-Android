@@ -3,7 +3,6 @@ package com.piperostool
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -18,10 +17,10 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
-import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import com.google.firebase.auth.FirebaseAuth
 import android.net.Uri
@@ -43,6 +42,7 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var listTexts: List<TextView>
 
     private var currentTab = 0
+    private var infoHeaderCollapseProgress = 0f
     private var backPressedTime: Long = 0
     private var isNavHidden = false
     private var isNavHiddenByKeyboard = false
@@ -77,7 +77,6 @@ class HomeActivity : AppCompatActivity() {
         setContentView(R.layout.activity_home)
 
         PiperModernUi.watch(this)
-        applyCustomBackground()
         initViews()
         setupListeners()
         setupWindowDrawer()
@@ -177,7 +176,17 @@ class HomeActivity : AppCompatActivity() {
                 summary.setText(R.string.home_screen_summary)
             }
         }
+        summary.alpha = if (selectedIndex == 4) infoHeaderCollapseProgress else 1f
+        if (selectedIndex != 4) infoHeaderCollapseProgress = 0f
         headerIcon.contentDescription = title.text
+    }
+
+    /** Keeps the compact Info version line synchronized with the hero's actual scroll position. */
+    fun setInfoHeaderCollapseProgress(progress: Float) {
+        if (currentTab != 4 || isFinishing || isDestroyed) return
+        val value = progress.coerceIn(0f, 1f)
+        infoHeaderCollapseProgress = value
+        findViewById<TextView>(R.id.homeScreenSummary)?.alpha = value
     }
     private fun handleAccountState(state: AccountSessionState) {
         if (leavingForAccountState) return
@@ -189,34 +198,6 @@ class HomeActivity : AppCompatActivity() {
                 startActivity(Intent(this, LoginActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 })
-            }
-        }
-    }
-
-    private fun applyCustomBackground() {
-        val prefs = AccountDataScope.preferences(this, "PiperPrefs")
-        val hasCustomBg = prefs.getBoolean("has_custom_bg", false)
-        val bgView = findViewById<ImageView>(R.id.homeBackground)
-
-        if (!hasCustomBg) {
-            bgView.visibility = View.GONE
-            return
-        }
-
-        bgView.scaleType = ImageView.ScaleType.CENTER_CROP
-
-        if (hasCustomBg) {
-            try {
-                val file = AccountDataScope.file(this, "appearance", "custom_bg.jpg")
-                if (file.exists()) {
-                    val drawable = android.graphics.drawable.Drawable.createFromPath(file.absolutePath)
-                    bgView.setImageDrawable(drawable)
-                    bgView.visibility = View.VISIBLE
-                } else {
-                    bgView.visibility = View.GONE
-                }
-            } catch (e: Exception) {
-                bgView.visibility = View.GONE
             }
         }
     }
@@ -682,16 +663,16 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun replaceFragment(fragment: Fragment) {
+        // Keep the shared animated backdrop alive while the fragment view is replaced.
+        PiperModernUi.setAuroraVisible(this, true)
         val transaction = supportFragmentManager.beginTransaction()
         // Commit synchronously so the new page is ready before the next frame.
         transaction.setReorderingAllowed(true)
         transaction.replace(R.id.fragment_container, fragment)
         transaction.commitNow()
         val page = fragment.view ?: return
-        page.alpha = 0f
         page.translationY = dp(6).toFloat()
         page.animate()
-            .alpha(1f)
             .translationY(0f)
             .setDuration(170L)
             .setInterpolator(android.view.animation.DecelerateInterpolator())
@@ -708,7 +689,6 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun updateTabUI(selectedIndex: Int) {
-        setInfoAuroraBackdrop(selectedIndex == 4)
         updateScreenHeader(selectedIndex)
         val activeColorCode = PiperModernUi.accentColor(this)
         val unselectedColor = PiperModernUi.secondaryTextColor(this)
@@ -726,34 +706,33 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun setInfoAuroraBackdrop(enabled: Boolean) {
-        findViewById<View>(R.id.homeBackground)?.visibility = if (enabled) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.homeInfoAuroraBackground)?.visibility =
-            if (enabled) View.VISIBLE else View.GONE
-    }
-
     /** Repaints the activity-owned chrome from PiperOS's selected palette without recreating the page. */
     fun refreshThemeDependentChrome() {
         if (isFinishing || isDestroyed) return
-        val surface = PiperModernUi.surfaceColor(this)
-        val border = PiperModernUi.borderColor(this)
         val accent = PiperModernUi.accentColor(this)
         val density = resources.displayMetrics.density
-        val infoTab = currentTab == 4
-        setInfoAuroraBackdrop(infoTab)
+        val navFill = PiperModernUi.surfaceColor(this)
 
-        findViewById<View>(R.id.bottomNavCard)?.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            val navSurface = when {
-                !infoTab -> surface
-                PiperModernUi.isDark(this@HomeActivity) ->
-                    ColorUtils.setAlphaComponent(Color.rgb(12, 22, 39), 218)
-                else -> ColorUtils.setAlphaComponent(Color.WHITE, 232)
+        // Match the Info health card: opaque white in light mode and translucent
+        // dark glass in dark mode, including during the animated theme transition.
+        findViewById<View>(R.id.bottomNavCard)?.apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(navFill)
+                cornerRadius = 36f * density
+                setStroke(
+                    (1.5f * density).toInt().coerceAtLeast(1),
+                    ColorUtils.setAlphaComponent(accent, 190)
+                )
             }
-            setColor(navSurface)
-            cornerRadius = 24f * density
-            val navStroke = if (infoTab) ColorUtils.setAlphaComponent(accent, 110) else border
-            setStroke(density.toInt().coerceAtLeast(1), navStroke)
+            clipToOutline = true
+            elevation = dp(8).toFloat()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                outlineSpotShadowColor = ColorUtils.setAlphaComponent(accent, 90)
+                outlineAmbientShadowColor = ColorUtils.setAlphaComponent(accent, 45)
+            }
+            invalidate()
+            postInvalidateOnAnimation()
         }
         findViewById<android.widget.ImageButton>(R.id.btnHomeWindow)?.apply {
             background = null

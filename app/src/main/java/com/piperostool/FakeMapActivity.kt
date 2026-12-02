@@ -24,13 +24,20 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.tileprovider.tilesource.ITileSource
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.MapEventsOverlay
@@ -42,6 +49,12 @@ import kotlin.math.roundToInt
 import android.view.animation.AccelerateDecelerateInterpolator
 
 class FakeMapActivity : AppCompatActivity() {
+    private enum class MapLayer(val key: String) {
+        NORMAL("normal"),
+        SATELLITE("satellite"),
+        TERRAIN("terrain")
+    }
+
     private enum class SelectionTarget {
         FIXED,
         START,
@@ -57,6 +70,7 @@ class FakeMapActivity : AppCompatActivity() {
     private lateinit var selectionHint: TextView
     private lateinit var routeInfo: TextView
     private lateinit var modeSelector: PiperSegmentedSelector
+    private lateinit var mapLayerSelector: PiperSegmentedSelector
     private lateinit var pointGroup: View
     private lateinit var pointSelector: PiperSegmentedSelector
     private lateinit var travelSelector: PiperSegmentedSelector
@@ -69,8 +83,12 @@ class FakeMapActivity : AppCompatActivity() {
     private lateinit var routeLoop: SwitchMaterial
     private lateinit var startButton: MaterialButton
     private lateinit var stopButton: MaterialButton
+    private lateinit var currentLocationButton: ImageButton
+    private lateinit var fusedLocationClient: FusedLocationProviderClient
 
     private var scenarioMode = MockScenarioMode.FIXED
+    private var mapLayer = MapLayer.NORMAL
+    private var pendingModeSwitch: MockScenarioMode? = null
     private var selectionTarget = SelectionTarget.FIXED
     private var travelMode = MockTravelMode.MOTORBIKE
     private var speedKmh = travelMode.defaultSpeedKmh
@@ -92,6 +110,8 @@ class FakeMapActivity : AppCompatActivity() {
     private var pendingPermissionAction: (() -> Unit)? = null
     private var receiverRegistered = false
     private var lastErrorShown: String? = null
+    private var locationRequestId = 0
+    private var locationCancellation: CancellationTokenSource? = null
 
     private val routeExecutor = Executors.newSingleThreadExecutor()
     private val routeGeneration = AtomicInteger()
@@ -120,6 +140,11 @@ class FakeMapActivity : AppCompatActivity() {
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             renderServiceState()
+            val pendingMode = pendingModeSwitch
+            if (pendingMode != null && !MockLocationService.snapshot.running) {
+                pendingModeSwitch = null
+                applyScenarioMode(pendingMode)
+            }
         }
     }
 
@@ -136,6 +161,7 @@ class FakeMapActivity : AppCompatActivity() {
         Configuration.getInstance().userAgentValue =
             "${packageName}/${AppVersion.name(this)}"
         setContentView(R.layout.activity_fake_map)
+        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
         bindViews()
         applyInsets()
         configureMap()
@@ -162,6 +188,7 @@ class FakeMapActivity : AppCompatActivity() {
         super.onResume()
         map.onResume()
         if (::modeSelector.isInitialized) modeSelector.refresh(animate = false)
+        if (::mapLayerSelector.isInitialized) mapLayerSelector.refresh(animate = false)
         if (::pointSelector.isInitialized) pointSelector.refresh(animate = false)
         if (::travelSelector.isInitialized) travelSelector.refresh(animate = false)
         renderServiceState()
@@ -181,6 +208,8 @@ class FakeMapActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        locationRequestId++
+        locationCancellation?.cancel()
         routeExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -203,6 +232,7 @@ class FakeMapActivity : AppCompatActivity() {
         routeLoop = findViewById(R.id.switchRouteLoop)
         startButton = findViewById(R.id.btnStartMock)
         stopButton = findViewById(R.id.btnStopMock)
+        currentLocationButton = findViewById(R.id.btnUseCurrentLocation)
     }
 
     private fun applyInsets() {
@@ -231,7 +261,8 @@ class FakeMapActivity : AppCompatActivity() {
     }
 
     private fun configureMap() {
-        map.setTileSource(TileSourceFactory.MAPNIK)
+        mapLayer = loadMapLayer()
+        map.setTileSource(tileSource(mapLayer))
         map.setMultiTouchControls(true)
         map.setBuiltInZoomControls(false)
         map.controller.setZoom(14.0)
@@ -255,7 +286,7 @@ class FakeMapActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnMockSettings).setOnClickListener {
             openMockLocationSettings()
         }
-        findViewById<ImageButton>(R.id.btnUseCurrentLocation).setOnClickListener {
+        currentLocationButton.setOnClickListener {
             withLocationPermission(::useCurrentLocation)
         }
 
@@ -267,17 +298,63 @@ class FakeMapActivity : AppCompatActivity() {
             itemIds = listOf(R.id.btnModeFixed, R.id.btnModeRoute),
             initialSelection = R.id.btnModeFixed
         ) { checkedId ->
-            scenarioMode = if (checkedId == R.id.btnModeRoute) {
+            val requestedMode = if (checkedId == R.id.btnModeRoute) {
                 MockScenarioMode.ROUTE
             } else {
                 MockScenarioMode.FIXED
             }
-            selectionTarget = if (scenarioMode == MockScenarioMode.FIXED) {
-                SelectionTarget.FIXED
-            } else {
-                SelectionTarget.START
+            if (requestedMode == scenarioMode) return@bind
+            if (pendingModeSwitch != null) {
+                modeSelector.select(modeButtonId(scenarioMode), animate = false)
+                return@bind
             }
-            renderMode()
+            val state = MockLocationService.snapshot
+            if (state.running) {
+                modeSelector.select(modeButtonId(scenarioMode), animate = false)
+                val activeMode = if (state.mode == MockScenarioMode.ROUTE) {
+                    getString(R.string.fake_map_route)
+                } else {
+                    getString(R.string.fake_map_fixed)
+                }
+                val nextMode = if (requestedMode == MockScenarioMode.ROUTE) {
+                    getString(R.string.fake_map_route)
+                } else {
+                    getString(R.string.fake_map_fixed)
+                }
+                PiperDialog.showConfirm(
+                    context = this,
+                    title = getString(R.string.fake_map_switch_mode_title),
+                    message = getString(R.string.fake_map_switch_mode_message, activeMode, nextMode),
+                    positiveLabel = getString(R.string.fake_map_stop_and_switch),
+                    negativeLabel = getString(R.string.fake_map_keep_running),
+                    destructive = true
+                ) {
+                    pendingModeSwitch = requestedMode
+                    setModeSelectorEnabled(false)
+                    MockLocationService.sendAction(this, MockLocationService.ACTION_STOP)
+                    if (!MockLocationService.snapshot.running) applyPendingModeSwitch()
+                }
+            } else {
+                applyScenarioMode(requestedMode)
+            }
+        }
+        mapLayerSelector = PiperSegmentedSelector.bind(
+            root = root,
+            selectorId = R.id.fakeMapLayerGroup,
+            optionsId = R.id.fakeMapLayerOptions,
+            indicatorId = R.id.fakeMapLayerIndicator,
+            itemIds = listOf(R.id.btnMapLayerNormal, R.id.btnMapLayerSatellite, R.id.btnMapLayerTerrain),
+            initialSelection = mapLayerButtonId(mapLayer)
+        ) { checkedId ->
+            mapLayer = when (checkedId) {
+                R.id.btnMapLayerSatellite -> MapLayer.SATELLITE
+                R.id.btnMapLayerTerrain -> MapLayer.TERRAIN
+                else -> MapLayer.NORMAL
+            }
+            getSharedPreferences(PREFS_FAKE_MAP, MODE_PRIVATE)
+                .edit().putString(KEY_MAP_LAYER, mapLayer.key).apply()
+            map.setTileSource(tileSource(mapLayer))
+            map.invalidate()
         }
         pointSelector = PiperSegmentedSelector.bind(
             root = root,
@@ -341,7 +418,7 @@ class FakeMapActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.btnRouteSuggestions).setOnClickListener {
             if (routeStart == null || routeEnd == null) {
-                Toast.makeText(this, "Hãy chọn điểm đầu và điểm cuối trước", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.fake_map_pick_route_points_first, Toast.LENGTH_SHORT).show()
             } else {
                 calculateRoute(showChooser = true)
             }
@@ -349,9 +426,10 @@ class FakeMapActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnUndoWaypoint).setOnClickListener {
             if (routeWaypoints.isNotEmpty()) {
                 routeWaypoints.removeAt(routeWaypoints.lastIndex)
+                renderSelectionHint()
                 calculateRoute()
             } else {
-                Toast.makeText(this, "Chưa có điểm đi qua", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.fake_map_no_waypoints, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -394,6 +472,34 @@ class FakeMapActivity : AppCompatActivity() {
         redrawMap()
     }
 
+    private fun applyScenarioMode(mode: MockScenarioMode) {
+        pendingModeSwitch = null
+        setModeSelectorEnabled(true)
+        routeGeneration.incrementAndGet()
+        routeLoading = false
+        suggestedRoutes = emptyList()
+        startButton.isEnabled = true
+        scenarioMode = mode
+        selectionTarget = if (mode == MockScenarioMode.FIXED) {
+            SelectionTarget.FIXED
+        } else {
+            SelectionTarget.START
+        }
+        modeSelector.select(modeButtonId(mode), animate = true)
+        renderMode()
+    }
+
+    private fun applyPendingModeSwitch() {
+        pendingModeSwitch?.let(::applyScenarioMode)
+    }
+
+    private fun setModeSelectorEnabled(enabled: Boolean) {
+        listOf(R.id.btnModeFixed, R.id.btnModeRoute).forEach { id ->
+            root.findViewById<View>(id).isEnabled = enabled
+            root.findViewById<View>(id).alpha = if (enabled) 1f else 0.55f
+        }
+    }
+
     private fun renderSelectionHint() {
         val selectedButtonId = when (selectionTarget) {
             SelectionTarget.FIXED -> View.NO_ID
@@ -410,7 +516,11 @@ class FakeMapActivity : AppCompatActivity() {
                 SelectionTarget.START -> R.string.fake_map_pick_start
                 SelectionTarget.END -> R.string.fake_map_pick_end
                 SelectionTarget.WAYPOINT -> {
-                    selectionHint.text = "Chạm bản đồ để thêm điểm đi qua (${routeWaypoints.size})"
+                    selectionHint.text = getString(
+                        R.string.fake_map_pick_waypoint_count,
+                        routeWaypoints.size,
+                        MAX_WAYPOINTS
+                    )
                     return
                 }
             }
@@ -436,13 +546,18 @@ class FakeMapActivity : AppCompatActivity() {
             }
             SelectionTarget.WAYPOINT -> {
                 if (routeStart == null || routeEnd == null) {
-                    Toast.makeText(this, "Chọn điểm đầu và điểm cuối trước", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.fake_map_pick_route_points_first, Toast.LENGTH_SHORT).show()
+                    return
+                }
+                if (routeWaypoints.size >= MAX_WAYPOINTS) {
+                    Toast.makeText(this, R.string.fake_map_waypoint_limit, Toast.LENGTH_SHORT).show()
                     return
                 }
                 routeWaypoints += point
                 routePoints = emptyList()
             }
         }
+        renderSelectionHint()
         redrawMap()
         renderRouteInfo()
         if (scenarioMode == MockScenarioMode.ROUTE &&
@@ -469,12 +584,12 @@ class FakeMapActivity : AppCompatActivity() {
                 }
                 routeLoading = false
                 suggestedRoutes = results
-                routePoints = results.first().points
+                routePoints = results.firstOrNull()?.points.orEmpty().ifEmpty { controlPoints }
                 startButton.isEnabled = true
                 redrawMap()
                 renderRouteInfo()
                 saveDraftIfReady()
-                if (results.first().usedFallback) {
+                if (results.firstOrNull()?.usedFallback == true) {
                     Toast.makeText(
                         this,
                         R.string.fake_map_route_failed,
@@ -529,6 +644,20 @@ class FakeMapActivity : AppCompatActivity() {
             )
         }
         if (scenarioMode == MockScenarioMode.ROUTE) {
+            val visibleRoute = routePoints.takeIf { it.size >= 2 }
+                ?: listOfNotNull(routeStart) + routeWaypoints + listOfNotNull(routeEnd)
+            if (visibleRoute.size >= 2) {
+                routeLine = Polyline(map).apply {
+                    outlinePaint.color = 0xFF4D8DFF.toInt()
+                    outlinePaint.strokeWidth = 4.5f * resources.displayMetrics.density
+                    setPoints(visibleRoute.map { GeoPoint(it.latitude, it.longitude) })
+                }
+                map.overlays.add(routeLine)
+                map.post {
+                    val geoPoints = visibleRoute.map { GeoPoint(it.latitude, it.longitude) }
+                    map.zoomToBoundingBox(BoundingBox.fromGeoPoints(geoPoints), true, 72)
+                }
+            }
             routeStart?.let {
                 startMarker = addMarker(
                     it,
@@ -544,19 +673,12 @@ class FakeMapActivity : AppCompatActivity() {
                 )
             }
             routeWaypoints.forEachIndexed { index, point ->
-                waypointMarkers += addMarker(point, "Điểm qua ${index + 1}", R.drawable.ic_location_pin)
-            }
-            if (routePoints.size >= 2) {
-                routeLine = Polyline(map).apply {
-                    outlinePaint.color = 0xFF39E879.toInt()
-                    outlinePaint.strokeWidth = 7f
-                    setPoints(routePoints.map { GeoPoint(it.latitude, it.longitude) })
-                }
-                map.overlays.add(routeLine)
-                map.post {
-                    val geoPoints = routePoints.map { GeoPoint(it.latitude, it.longitude) }
-                    map.zoomToBoundingBox(BoundingBox.fromGeoPoints(geoPoints), true, 72)
-                }
+                waypointMarkers += addMarker(
+                    point,
+                    getString(R.string.fake_map_waypoint_number, index + 1),
+                    R.drawable.ic_location_pin,
+                    tint = WAYPOINT_TINT
+                )
             }
         }
         liveMarker?.let { marker ->
@@ -569,23 +691,25 @@ class FakeMapActivity : AppCompatActivity() {
     private fun addMarker(
         point: RoutePoint,
         label: String,
-        iconResource: Int
+        iconResource: Int,
+        tint: Int? = null
     ): Marker =
         Marker(map).apply {
             position = GeoPoint(point.latitude, point.longitude)
             title = label
-            icon = compactMarkerIcon(iconResource)
+            icon = compactMarkerIcon(iconResource, tint)
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
             map.overlays.add(this)
         }
 
-    private val markerBitmaps = mutableMapOf<Int, android.graphics.Bitmap>()
+    private val markerBitmaps = mutableMapOf<Pair<Int, Int?>, android.graphics.Bitmap>()
 
-    private fun compactMarkerIcon(resource: Int): android.graphics.drawable.Drawable {
-        val size = (32 * resources.displayMetrics.density).toInt().coerceAtLeast(1)
-        val bitmap = markerBitmaps.getOrPut(resource) {
-            requireNotNull(ContextCompat.getDrawable(this, resource))
-                .toBitmap(size, size)
+    private fun compactMarkerIcon(resource: Int, tint: Int? = null): android.graphics.drawable.Drawable {
+        val size = (24 * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val bitmap = markerBitmaps.getOrPut(resource to tint) {
+            requireNotNull(ContextCompat.getDrawable(this, resource)).mutate().apply {
+                tint?.let(::setTint)
+            }.toBitmap(size, size)
         }
         return android.graphics.drawable.BitmapDrawable(resources, bitmap).apply {
             setBounds(0, 0, size, size)
@@ -627,7 +751,8 @@ class FakeMapActivity : AppCompatActivity() {
             R.string.fake_map_route_ready,
             distance / 1_000.0,
             formatDuration(durationSeconds)
-        ) + if (routeWaypoints.isEmpty()) "" else " • ${routeWaypoints.size} điểm qua"
+        ) + if (routeWaypoints.isEmpty()) "" else " • " +
+            getString(R.string.fake_map_route_waypoint_count, routeWaypoints.size)
     }
 
     private fun beginSimulation() {
@@ -780,25 +905,56 @@ class FakeMapActivity : AppCompatActivity() {
             ).show()
             return
         }
+        val requestId = ++locationRequestId
+        locationCancellation?.cancel()
+        val cancellation = CancellationTokenSource()
+        locationCancellation = cancellation
+        currentLocationButton.isEnabled = false
+        Toast.makeText(this, R.string.fake_map_location_fetching, Toast.LENGTH_SHORT).show()
+        fusedLocationClient.getCurrentLocation(
+            Priority.PRIORITY_HIGH_ACCURACY,
+            cancellation.token
+        ).addOnCompleteListener { task ->
+            if (requestId != locationRequestId || isFinishing || isDestroyed) return@addOnCompleteListener
+            currentLocationButton.isEnabled = true
+            locationCancellation = null
+            val location = runCatching { task.result }.getOrNull() ?: lastKnownLocation()
+            if (location == null) {
+                Toast.makeText(
+                    this,
+                    R.string.fake_map_current_unavailable,
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@addOnCompleteListener
+            }
+            val point = RoutePoint(location.latitude, location.longitude)
+            selectPoint(point)
+            map.controller.animateTo(GeoPoint(point.latitude, point.longitude))
+            map.controller.setZoom(16.0)
+        }
+    }
+
+    private fun lastKnownLocation(): android.location.Location? {
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) != PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return null
         val locationManager = getSystemService(LocationManager::class.java)
-        val location = listOf(
+        return listOf(
             LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
         ).mapNotNull { provider ->
             runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
-        }.maxByOrNull { it.time }
-        if (location == null) {
-            Toast.makeText(
-                this,
-                R.string.fake_map_current_unavailable,
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-        val point = RoutePoint(location.latitude, location.longitude)
-        selectPoint(point)
-        map.controller.animateTo(GeoPoint(point.latitude, point.longitude))
-        map.controller.setZoom(16.0)
+        }.maxWithOrNull(
+            compareBy<android.location.Location> { it.time }
+                .thenBy { -(if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE) }
+        )
     }
 
     private fun withLocationPermission(action: () -> Unit) {
@@ -841,6 +997,43 @@ class FakeMapActivity : AppCompatActivity() {
         MockTravelMode.PLANE -> R.id.btnTravelPlane
     }
 
+    private fun modeButtonId(mode: MockScenarioMode): Int = when (mode) {
+        MockScenarioMode.FIXED -> R.id.btnModeFixed
+        MockScenarioMode.ROUTE -> R.id.btnModeRoute
+    }
+
+    private fun mapLayerButtonId(layer: MapLayer): Int = when (layer) {
+        MapLayer.NORMAL -> R.id.btnMapLayerNormal
+        MapLayer.SATELLITE -> R.id.btnMapLayerSatellite
+        MapLayer.TERRAIN -> R.id.btnMapLayerTerrain
+    }
+
+    private fun loadMapLayer(): MapLayer = when (
+        getSharedPreferences(PREFS_FAKE_MAP, MODE_PRIVATE).getString(KEY_MAP_LAYER, MapLayer.NORMAL.key)
+    ) {
+        MapLayer.SATELLITE.key -> MapLayer.SATELLITE
+        MapLayer.TERRAIN.key -> MapLayer.TERRAIN
+        else -> MapLayer.NORMAL
+    }
+
+    private fun tileSource(layer: MapLayer): ITileSource = when (layer) {
+        MapLayer.NORMAL -> TileSourceFactory.MAPNIK
+        MapLayer.TERRAIN -> TileSourceFactory.OpenTopo
+        MapLayer.SATELLITE -> object : OnlineTileSourceBase(
+            "EsriWorldImagery",
+            0,
+            19,
+            256,
+            "",
+            arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"),
+            "Tiles © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+        ) {
+            override fun getTileURLString(tileIndex: Long): String =
+                getBaseUrl() + MapTileIndex.getZoom(tileIndex) + "/" +
+                    MapTileIndex.getY(tileIndex) + "/" + MapTileIndex.getX(tileIndex)
+        }
+    }
+
     private fun formatDuration(seconds: Double): String {
         val totalMinutes = (seconds / 60.0).roundToInt().coerceAtLeast(1)
         return if (totalMinutes < 60) {
@@ -853,6 +1046,10 @@ class FakeMapActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val PREFS_FAKE_MAP = "fake_map_preferences"
+        private const val KEY_MAP_LAYER = "map_layer"
+        private const val MAX_WAYPOINTS = 5
+        private const val WAYPOINT_TINT = 0xFF22C55E.toInt()
         private val DEFAULT_CENTER = GeoPoint(21.0278, 105.8342)
     }
 }

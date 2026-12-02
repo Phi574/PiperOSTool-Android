@@ -3,13 +3,6 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
-    <ImageView
-        android:id="@+id/homeBackground"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:src="@drawable/backgroud"
-        android:contentDescription="@null" />
 <androidx.core.widget.NestedScrollView
     android:id="@+id/accountProfileRoot"
     android:layout_width="match_parent"
@@ -17,7 +10,6 @@
     android:clipToPadding="false"
     android:fillViewport="true"
     android:fitsSystemWindows="true"
-    android:background="@color/remote_page_background"
     android:padding="16dp">
 
     <LinearLayout

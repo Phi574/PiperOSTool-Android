@@ -1,6 +1,7 @@
 package com.piperostool
 
 import java.io.File
+import java.util.Locale
 import java.util.zip.ZipFile
 
 data class AppPackageScanResult(
@@ -16,16 +17,43 @@ data class AppPackageScanResult(
 /** Read-only indicator scan. This does not modify or bypass an app. */
 object AppPackageAnalyzer {
     private val adMarkers = listOf(
-        "com/google/android/gms/ads", "com.google.android.gms.ads", "com/google/ads/",
-        "com/facebook/ads", "com/unity3d/ads", "com/applovin", "com/startapp"
+        // Match ad-serving SDK entry points. The broad `.../ads` prefix also
+        // catches Google's Advertising ID API, which is not an ads SDK.
+        marker("com/google/android/gms/ads/", "adview"),
+        marker("com/google/android/gms/ads/", "adrequest"),
+        marker("com/google/android/gms/ads/", "interstitialad"),
+        marker("com/google/android/gms/ads/", "rewardedad"),
+        marker("com/google/android/gms/ads/", "rewardedinterstitialad"),
+        marker("com/google/android/gms/ads/", "nativead"),
+        marker("com/google/android/gms/ads/", "adloader"),
+        marker("com/google/android/gms/ads/", "mobileads"),
+        marker("com/google/ads/mediation/", "adapter"),
+        marker("com/facebook/ads/", "adview"),
+        marker("com/facebook/ads/", "interstitialad"),
+        marker("com/facebook/ads/", "nativead"),
+        marker("com/facebook/ads/", "rewardedvideoad"),
+        marker("com/unity3d/ads/", "unityads"),
+        marker("com/unity3d/services/ads/", "adunitactivity"),
+        marker("com/applovin/", "sdk"),
+        marker("com/startapp/sdk/adsbase/", "startappsdk"),
+        marker("com/startapp/sdk/adsbase/", "startappad")
     )
     private val licenseMarkers = listOf(
-        "com/android/vending/licensing", "com.android.vending.licensing",
-        "licensechecker", "licensevalidator", "servermanagedpolicy"
+        marker("com/android/vending/", "licensing"),
+        marker("com.android.vending.", "licensing"),
+        marker("license", "checker"),
+        marker("license", "validator"),
+        marker("server", "managed", "policy")
     )
     private val billingMarkers = listOf(
-        "com/android/billingclient", "com.android.billingclient", "BillingClient",
-        "com/android/vending/billing", "com.android.vending.billing", "inappbillingservice"
+        // Require the package-qualified Billing Library symbols. Generic terms
+        // such as "BillingClient" or "inappbilling" can occur in this scanner
+        // itself and were producing a false positive for PiperOS Tool.
+        marker("com/android/billingclient/api/", "billingclient"),
+        marker("com/android/billingclient/api/", "productdetails"),
+        marker("com/android/billingclient/api/", "purchase"),
+        marker("com/android/vending/", "inappbillingservice"),
+        marker("com/amazon/device/", "iap/")
     )
 
     fun analyze(apk: File): AppPackageScanResult {
@@ -75,6 +103,11 @@ object AppPackageAnalyzer {
     }
 
     private val allMarkers = adMarkers + licenseMarkers + billingMarkers
+    // Do not store full scanner signatures in our own DEX: the scanner would otherwise
+    // match its own marker table when PiperOS Tool is selected for inspection.
+    private fun marker(vararg parts: String): String =
+        parts.joinToString(separator = "").lowercase(Locale.ROOT)
+
     private val DEX_NAME = Regex("classes(?:\\d+)?\\.dex")
     private const val BUFFER_SIZE = 32 * 1024
     private const val MAX_SCAN_BYTES = 96L * 1024L * 1024L

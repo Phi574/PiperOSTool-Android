@@ -13,7 +13,7 @@ import androidx.core.graphics.ColorUtils
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Lightweight animated aurora shared by HomeActivity while the Info tab is selected. */
+/** Lightweight animated aurora used as the shared background across app screens. */
 class InfoAuroraBackgroundView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -44,7 +44,8 @@ class InfoAuroraBackgroundView @JvmOverloads constructor(
     private val choreographer by lazy(LazyThreadSafetyMode.NONE) { Choreographer.getInstance() }
     private var attached = false
     private var frameScheduled = false
-    private var startedAtNanos = 0L
+    private var animationActive = true
+    private var startedAtNanos = PROCESS_ANIMATION_ORIGIN_NANOS
     private var darkProgress = PiperModernUi.themeProgress(context)
 
     init {
@@ -56,7 +57,6 @@ class InfoAuroraBackgroundView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         attached = true
-        startedAtNanos = System.nanoTime()
         scheduleFrame()
     }
 
@@ -73,7 +73,12 @@ class InfoAuroraBackgroundView @JvmOverloads constructor(
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == VISIBLE) scheduleFrame() else removeFrameCallback()
+        if (visibility == VISIBLE && animationActive) scheduleFrame() else removeFrameCallback()
+    }
+
+    fun setAnimationActive(active: Boolean) {
+        animationActive = active
+        if (active && visibility == VISIBLE && isShown) scheduleFrame() else removeFrameCallback()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -98,7 +103,7 @@ class InfoAuroraBackgroundView @JvmOverloads constructor(
     }
 
     private fun scheduleFrame() {
-        if (!attached || frameScheduled || !isShown) return
+        if (!attached || !animationActive || frameScheduled || !isShown) return
         frameScheduled = true
         choreographer.postFrameCallback(this)
     }
@@ -111,7 +116,7 @@ class InfoAuroraBackgroundView @JvmOverloads constructor(
 
     override fun doFrame(frameTimeNanos: Long) {
         frameScheduled = false
-        if (!attached || visibility != VISIBLE || !isShown) return
+        if (!attached || !animationActive || visibility != VISIBLE || !isShown) return
         darkProgress = PiperModernUi.themeProgress(context)
         invalidate()
         scheduleFrame()
@@ -124,7 +129,8 @@ class InfoAuroraBackgroundView @JvmOverloads constructor(
         if (width <= 0 || height <= 0) return
 
         val elapsed = ((System.nanoTime() - startedAtNanos).coerceAtLeast(0L) / 1_000_000_000f)
-        val baseAlpha = (86f + 28f * dark).toInt()
+        // Raise the color layer opacity so the aurora stays vivid over the base wash.
+        val baseAlpha = (150f + 48f * dark).toInt()
         if (shaders.all { it == null }) return
         blobs.forEachIndexed { index, blob ->
             val phase = elapsed * blob.speed + blob.phase
@@ -140,5 +146,9 @@ class InfoAuroraBackgroundView @JvmOverloads constructor(
         }
         paint.shader = null
         paint.alpha = 255
+    }
+
+    private companion object {
+        val PROCESS_ANIMATION_ORIGIN_NANOS = System.nanoTime()
     }
 }

@@ -9,23 +9,39 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 class InfoFragment : Fragment() {
-    private data class InfoRow(val label: String, val value: String, val actionUri: String? = null)
+    private data class ContactOption(val label: String, val value: String, val actionUri: String)
+
+    private data class InfoRow(
+        val label: String,
+        val value: String,
+        val actionUri: String? = null,
+        val icon: Int? = null,
+        val additionalCount: Int = 0,
+        val choices: List<ContactOption> = emptyList(),
+        val choiceTitle: String? = null,
+        val preserveIconColors: Boolean = false
+    )
 
     private data class InfoSection(
         val title: String,
@@ -72,9 +88,14 @@ class InfoFragment : Fragment() {
 
         PiperModernUi.apply(view)
         view.findViewById<TextView>(R.id.tvInfoHeroTitle).apply {
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            textSize = 40f
+            setTag(R.id.piper_auto_font_ignore, true)
+            typeface = Typeface.create(
+                context.resources.getFont(R.font.macintosh_skeletal_filled),
+                Typeface.BOLD
+            )
+            textSize = 50f
         }
+        bindHeroCollapseBehavior(view)
         applySectionAccentBars(view)
         showHealthItems(view, listOf(
             InfoHealthItem("internet", getString(R.string.info_health_internet_title), getString(R.string.info_health_check_prompt), InfoHealthState.CHECKING),
@@ -83,6 +104,41 @@ class InfoFragment : Fragment() {
             InfoHealthItem("google_play", getString(R.string.info_health_google_play_title), getString(R.string.info_health_not_checked), InfoHealthState.CHECKING)
         ))
         refreshHealth(view)
+    }
+
+    private fun bindHeroCollapseBehavior(root: View) {
+        val scroll = root.findViewById<androidx.core.widget.NestedScrollView>(R.id.infoScroll)
+        val hero = root.findViewById<View>(R.id.infoHeroHeader)
+        val title = root.findViewById<TextView>(R.id.tvInfoHeroTitle)
+        val healthCard = root.findViewById<View>(R.id.infoHealthCard)
+
+        val updateProgress = {
+            if (hero.height > 0 && title.height > 0 && healthCard.height > 0) {
+                val titleTop = hero.top - scroll.top + title.top
+                val titleBottom = hero.top - scroll.top + title.bottom
+                val cardTop = healthCard.top - scroll.scrollY
+                val fadeStart = titleBottom + dp(56)
+                val fadeEnd = titleTop + dp(4)
+                val distance = (fadeStart - fadeEnd).coerceAtLeast(1)
+                val raw = ((fadeStart - cardTop).toFloat() / distance).coerceIn(0f, 1f)
+                val progress = raw * raw * (3f - 2f * raw)
+
+                hero.alpha = 1f - progress
+                (activity as? HomeActivity)?.setInfoHeaderCollapseProgress(progress)
+            }
+        }
+
+        scroll.setOnScrollChangeListener { _, _, _, _, _ -> updateProgress() }
+        val layoutListener = object : ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                if (hero.height > 0 && title.height > 0 && healthCard.height > 0) {
+                    scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    updateProgress()
+                }
+            }
+        }
+        scroll.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
+        root.post { updateProgress() }
     }
 
     private fun applySectionAccentBars(root: View) {
@@ -127,16 +183,34 @@ class InfoFragment : Fragment() {
         val rows = item.findViewById<LinearLayout>(R.id.infoSectionRows)
         section.rows.forEachIndexed { index, row ->
             val rowView = layoutInflater.inflate(R.layout.item_device_info, rows, false)
+            val iconContainer = rowView.findViewById<View>(R.id.infoRowFeatureIcon)
+            val icon = rowView.findViewById<ImageView>(R.id.infoRowIcon)
+            if (row.icon != null) {
+                icon.setImageResource(row.icon)
+                if (row.preserveIconColors) {
+                    icon.setTag(R.id.piper_preserve_modern_colors, true)
+                }
+            } else {
+                iconContainer.visibility = View.GONE
+            }
             rowView.findViewById<TextView>(R.id.tvDeviceLabel).text = row.label
             rowView.findViewById<TextView>(R.id.tvDeviceValue).apply {
-                text = row.value
-                if (row.actionUri != null) setTextColor(PiperModernUi.accentColor(requireContext()))
+                text = buildRowValue(row)
+                if (row.actionUri != null || row.choices.isNotEmpty()) {
+                    setTextColor(PiperModernUi.accentColor(requireContext()))
+                }
             }
-            row.actionUri?.let { uri ->
+            if (row.actionUri != null || row.choices.isNotEmpty()) {
                 rowView.isClickable = true
                 rowView.isFocusable = true
-                rowView.contentDescription = "${row.label}: ${row.value}"
-                rowView.setOnClickListener { openContactOrProject(uri) }
+                rowView.contentDescription = buildString {
+                    append("${row.label}: ${row.value}")
+                    if (row.additionalCount > 0) append(", ${row.additionalCount} lựa chọn khác")
+                }
+                rowView.setOnClickListener {
+                    if (row.choices.isNotEmpty()) showContactChoices(row)
+                    else row.actionUri?.let(::openContactOrProject)
+                }
             }
             rows.addView(rowView)
             if (index < section.rows.lastIndex) {
@@ -157,7 +231,7 @@ class InfoFragment : Fragment() {
         item.findViewById<View>(R.id.infoSectionHeader).setOnClickListener {
             val expanded = rows.visibility != View.VISIBLE
             TransitionManager.beginDelayedTransition(
-                container,
+                (container.parent as? ViewGroup) ?: container,
                 AutoTransition().apply { duration = 220L }
             )
             rows.visibility = if (expanded) View.VISIBLE else View.GONE
@@ -179,8 +253,8 @@ class InfoFragment : Fragment() {
                 icon = R.drawable.devices,
                 color = color("#38BDF8"),
                 rows = listOf(
-                    InfoRow("Thiết bị", model),
-                    InfoRow("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+                    InfoRow("Thiết bị", model, icon = R.drawable.phone_device),
+                    InfoRow("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})", icon = R.drawable.android)
                 )
             ),
             InfoSection(
@@ -189,14 +263,14 @@ class InfoFragment : Fragment() {
                 icon = R.drawable.apps,
                 color = color("#A78BFA"),
                 rows = listOf(
-                    InfoRow("PiperOS Browser", "Trình duyệt tích hợp"),
-                    InfoRow("PiperOS Media", "Phát nhạc và video"),
-                    InfoRow("PiperOS 2FA", "Tạo mã xác minh một lần cho các tài khoản"),
-                    InfoRow("PiperOS Fake Map GPS", "Mô phỏng vị trí và hành trình"),
-                    InfoRow("Trình quản lý tệp PiperOS", "Duyệt và quản lý tệp"),
-                    InfoRow("PiperOS View Remote", "Xem và điều khiển từ xa"),
-                    InfoRow("PiperOS ADB", "Thiết lập và quản lý kết nối ADB"),
-                    InfoRow("PiperOS QR", "Tạo và quét mã QR")
+                    InfoRow("PiperOS Browser", "Trình duyệt tích hợp", icon = R.drawable.browser),
+                    InfoRow("PiperOS Media", "Phát nhạc và video", icon = R.drawable.nhacvideo),
+                    InfoRow("PiperOS 2FA", "Tạo mã xác minh một lần cho các tài khoản", icon = R.drawable.icon_2fa),
+                    InfoRow("PiperOS Fake Map GPS", "Mô phỏng vị trí và hành trình", icon = R.drawable.ic_location_pin),
+                    InfoRow("Trình quản lý tệp PiperOS", "Duyệt và quản lý tệp", icon = R.drawable.create_folder),
+                    InfoRow("PiperOS View Remote", "Xem và điều khiển từ xa", icon = R.drawable.screen_sharing),
+                    InfoRow("PiperOS ADB", "Thiết lập và quản lý kết nối ADB", icon = R.drawable.usbcable),
+                    InfoRow("PiperOS QR", "Tạo và quét mã QR", icon = R.drawable.ic_piperos_qr)
                 )
             ),
             InfoSection(
@@ -205,9 +279,9 @@ class InfoFragment : Fragment() {
                 icon = R.drawable.ic_browser_globe,
                 color = color("#86EFAC"),
                 rows = listOf(
-                    InfoRow("PiperOS Android Preview", "github.com/Phi574/PiperOSTool-Android-Preview", "https://github.com/Phi574/PiperOSTool-Android-Preview"),
-                    InfoRow("PiperOS Tool PC", "github.com/Phi574/PiperOSTool-PC", "https://github.com/Phi574/PiperOSTool-PC"),
-                    InfoRow("Module PiperOS Tool", "github.com/Phi574/module_piper-os-tool", "https://github.com/Phi574/module_piper-os-tool")
+                    InfoRow("PiperOS Tool Android", "github.com/Phi574/PiperOSTool-Android", "https://github.com/Phi574/PiperOSTool-Android", icon = R.drawable.github),
+                    InfoRow("PiperOS Tool PC", "github.com/Phi574/PiperOSTool-PC", "https://github.com/Phi574/PiperOSTool-PC", icon = R.drawable.github),
+                    InfoRow("Module PiperOS Tool", "github.com/Phi574/module_piper-os-tool", "https://github.com/Phi574/module_piper-os-tool", icon = R.drawable.github)
                 )
             ),
             InfoSection(
@@ -216,15 +290,135 @@ class InfoFragment : Fragment() {
                 icon = R.drawable.details,
                 color = color("#FBBF24"),
                 rows = listOf(
-                    InfoRow("Email contact", "gayivt@gmail.com", "mailto:gayivt@gmail.com"),
-                    InfoRow("Phone contact 1", "0339434112", "tel:0339434112"),
-                    InfoRow("Phone contact 2", "0339434148", "tel:0339434148"),
-                    InfoRow("Phone contact 3", "0979709485", "tel:0979709485"),
-                    InfoRow("Facebook Page", "facebook.com/PiperOS.Tool", "https://www.facebook.com/PiperOS.Tool"),
-                    InfoRow("Facebook contact", "Hoàng Văn Phi ACC Chính", "https://www.facebook.com/username.nothing/"),
-                    InfoRow("Facebook contact", "Hoàng Văn Phi", "https://www.facebook.com/username.nothing.ok/")
+                    InfoRow("Email contact", "gayivt@gmail.com", "mailto:gayivt@gmail.com", icon = R.drawable.contact_mail),
+                    InfoRow(
+                        label = "Phone contact",
+                        value = "0339434112",
+                        icon = R.drawable.contact_phone,
+                        additionalCount = 2,
+                        choiceTitle = "Chọn số điện thoại cần liên hệ",
+                        choices = listOf(
+                            ContactOption("Số chính", "0339434112", "tel:0339434112"),
+                            ContactOption("Số liên hệ 2", "0339434148", "tel:0339434148"),
+                            ContactOption("Số liên hệ 3", "0979709485", "tel:0979709485")
+                        )
+                    ),
+                    InfoRow(
+                        label = "Facebook contact",
+                        value = "Hoàng Văn Phi ACC Chính",
+                        icon = R.drawable.contact_facebook,
+                        additionalCount = 2,
+                        choiceTitle = "Chọn Facebook cần liên hệ",
+                        preserveIconColors = true,
+                        choices = listOf(
+                            ContactOption("Tài khoản chính", "Hoàng Văn Phi ACC Chính", "https://www.facebook.com/username.nothing/"),
+                            ContactOption("Trang PiperOS Tool", "facebook.com/PiperOS.Tool", "https://www.facebook.com/PiperOS.Tool"),
+                            ContactOption("Tài khoản cá nhân", "Hoàng Văn Phi", "https://www.facebook.com/username.nothing.ok/")
+                        )
+                    )
                 )
             )
+        )
+    }
+
+    private fun buildRowValue(row: InfoRow): CharSequence {
+        if (row.additionalCount <= 0) return row.value
+        val value = SpannableStringBuilder(row.value).append("  +${row.additionalCount}")
+        val suffixStart = row.value.length + 2
+        value.setSpan(RelativeSizeSpan(0.72f), suffixStart, value.length, 0)
+        value.setSpan(
+            ForegroundColorSpan(PiperModernUi.secondaryTextColor(requireContext())),
+            suffixStart,
+            value.length,
+            0
+        )
+        return value
+    }
+
+    private fun showContactChoices(row: InfoRow) {
+        val context = requireContext()
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        var dialog: android.app.Dialog? = null
+        row.choices.forEachIndexed { index, option ->
+            val card = MaterialCardView(context).apply {
+                radius = dp(16).toFloat()
+                cardElevation = 0f
+                strokeWidth = dp(1)
+                setCardBackgroundColor(PiperModernUi.surfaceColor(context))
+                strokeColor = PiperModernUi.borderColor(context)
+                isClickable = true
+                isFocusable = true
+            }
+            val line = LinearLayout(context).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            val iconFrame = android.widget.FrameLayout(context).apply {
+                id = R.id.infoRowFeatureIcon
+                layoutParams = LinearLayout.LayoutParams(dp(43), dp(43)).apply {
+                    marginEnd = dp(12)
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14).toFloat()
+                    setColor(androidx.core.graphics.ColorUtils.blendARGB(
+                        PiperModernUi.surfaceColor(context),
+                        PiperModernUi.accentColor(context),
+                        0.12f
+                    ))
+                    setStroke(dp(1), PiperModernUi.borderColor(context))
+                }
+            }
+            val optionIcon = ImageView(context).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(dp(19), dp(19), android.view.Gravity.CENTER)
+                setImageResource(row.icon ?: R.drawable.contact_phone)
+                if (!row.preserveIconColors) {
+                    imageTintList = android.content.res.ColorStateList.valueOf(PiperModernUi.accentColor(context))
+                }
+                setTag(R.id.piper_preserve_modern_colors, true)
+            }
+            iconFrame.addView(optionIcon)
+            val labels = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            labels.addView(TextView(context).apply {
+                text = option.label
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(PiperModernUi.textColor(context))
+            })
+            labels.addView(TextView(context).apply {
+                text = option.value
+                textSize = 12f
+                setTextColor(PiperModernUi.secondaryTextColor(context))
+                setPadding(0, dp(3), 0, 0)
+            })
+            line.addView(iconFrame)
+            line.addView(labels)
+            card.addView(line)
+            content.addView(card, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                if (index > 0) topMargin = dp(8)
+            })
+            card.setOnClickListener {
+                dialog?.dismiss()
+                openContactOrProject(option.actionUri)
+            }
+        }
+        dialog = PiperDialog.showCustom(
+            context = context,
+            title = row.choiceTitle ?: row.label,
+            icon = row.icon,
+            content = content,
+            positiveLabel = "Đóng",
+            negativeLabel = null,
+            onPositive = { true }
         )
     }
 
@@ -315,7 +509,15 @@ class InfoFragment : Fragment() {
             sections.forEach { section ->
                 appendLine()
                 appendLine(section.title)
-                section.rows.forEach { appendLine("${it.label}: ${it.value}") }
+                section.rows.forEach { row ->
+                    if (row.choices.isEmpty()) {
+                        appendLine("${row.label}: ${row.value}")
+                    } else {
+                        row.choices.forEach { option ->
+                            appendLine("${row.label} - ${option.label}: ${option.value} (${option.actionUri})")
+                        }
+                    }
+                }
             }
             if (latestHealthItems.isNotEmpty()) {
                 appendLine()

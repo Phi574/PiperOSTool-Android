@@ -1,6 +1,5 @@
 package com.piperostool
 
-import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -23,7 +22,6 @@ class SignupActivity : AppCompatActivity() {
     private lateinit var edtConfirm: EditText
     private lateinit var btnRegister: Button
     private lateinit var btnGoogle: ImageButton
-    private lateinit var btnPhone: ImageButton
     private lateinit var tvBackToLogin: TextView
     private lateinit var root: View
     private lateinit var offlineState: View
@@ -51,7 +49,6 @@ class SignupActivity : AppCompatActivity() {
         edtConfirm = findViewById(R.id.edtSignupConfirm)
         btnRegister = findViewById(R.id.btnRegister)
         btnGoogle = findViewById(R.id.btnGoogleSignIn)
-        btnPhone = findViewById(R.id.btnPhoneSignIn)
         tvBackToLogin = findViewById(R.id.tvBackToLogin)
         root = findViewById(R.id.signupRoot)
         offlineState = findViewById(R.id.signupOfflineState)
@@ -71,13 +68,6 @@ class SignupActivity : AppCompatActivity() {
         btnGoogle.setOnClickListener {
             NetworkAccess.requireOnline(root) { signInWithGoogle() }
         }
-        btnPhone.setOnClickListener {
-            val intent = Intent(this, PhoneAuthActivity::class.java)
-                .putExtra(PhoneAuthActivity.EXTRA_PREFERRED_NAME, edtName.text.toString().trim())
-            startActivity(intent)
-            overridePendingTransition(R.anim.piper_page_enter, R.anim.piper_page_exit)
-        }
-
         tvBackToLogin.setOnClickListener {
             finish() // Tắt màn hình này sẽ tự lùi về Login
             overridePendingTransition(R.anim.piper_page_enter, R.anim.piper_page_exit)
@@ -215,14 +205,12 @@ class SignupActivity : AppCompatActivity() {
         offlineState.visibility = if (online) View.GONE else View.VISIBLE
         btnRegister.visibility = if (online) View.VISIBLE else View.GONE
         btnGoogle.visibility = if (online) View.VISIBLE else View.GONE
-        btnPhone.visibility = if (online) View.VISIBLE else View.GONE
     }
 
     private fun setAuthButtonsEnabled(enabled: Boolean) {
         btnRegister.isEnabled = enabled
         btnGoogle.isEnabled = enabled
-        btnPhone.isEnabled = enabled
-        listOf(btnRegister, btnGoogle, btnPhone).forEach {
+        listOf(btnRegister, btnGoogle).forEach {
             it.alpha = if (enabled) 1f else 0.55f
         }
     }

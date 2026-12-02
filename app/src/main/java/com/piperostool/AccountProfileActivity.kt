@@ -33,8 +33,6 @@ class AccountProfileActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_account_profile)
-        val background = findViewById<android.widget.ImageView>(R.id.homeBackground)
-        background.visibility = android.view.View.GONE
         findViewById<android.view.View>(R.id.btnProfileBack).setOnClickListener { finish() }
         uid = findViewById(R.id.etProfileUid)
         fullName = findViewById(R.id.etProfileName)

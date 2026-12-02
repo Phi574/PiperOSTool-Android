@@ -80,7 +80,7 @@ object PiperDialog {
             setPadding(dp(context, 20), dp(context, 18), dp(context, 20), dp(context, 14))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                setColor(PiperModernUi.surfaceColor(context))
+                setColor(PiperModernUi.dialogSurfaceColor(context))
                 cornerRadius = dp(context, 8).toFloat()
                 setStroke(dp(context, 1), PiperModernUi.borderColor(context))
             }
@@ -153,7 +153,7 @@ object PiperDialog {
             if (onPositive()) dialog.dismiss()
         })
         root.addView(buttons)
-        PiperModernUi.apply(root)
+        PiperModernUi.applyDialog(root)
         PiperAutoFont.apply(root)
         dialog.setContentView(root)
         dialog.setCanceledOnTouchOutside(true)
@@ -184,12 +184,31 @@ object PiperDialog {
             preventCornerOverlap = false
         }
         val scroll = androidx.core.widget.NestedScrollView(context).apply {
-            addView(content)
+            isFillViewport = false
+            addView(
+                content,
+                android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
         }
-        panel.addView(scroll)
-        dialog.setContentView(panel)
+        panel.addView(
+            scroll,
+            android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        dialog.setContentView(
+            panel,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
         dialog.setOnShowListener {
-            PiperModernUi.apply(panel)
+            PiperModernUi.applyDialog(panel)
             PiperAutoFont.apply(content)
             dialog.window?.apply {
                 setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -219,7 +238,7 @@ object PiperDialog {
         val fill = when {
             destructive -> Color.rgb(190, 52, 60)
             primary -> PiperModernUi.accentColor(context)
-            else -> PiperModernUi.surfaceColor(context)
+            else -> PiperModernUi.dialogSurfaceColor(context)
         }
         backgroundTintList = ColorStateList.valueOf(fill)
         strokeColor = ColorStateList.valueOf(

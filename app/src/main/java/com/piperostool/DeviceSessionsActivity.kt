@@ -23,8 +23,6 @@ class DeviceSessionsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_device_sessions)
-        val background = findViewById<ImageView>(R.id.homeBackground)
-        background.visibility = View.GONE
         PiperModernUi.watch(this)
         findViewById<View>(R.id.btnSessionsBack).setOnClickListener { finish() }
         list = findViewById(R.id.deviceSessionsList)

@@ -13,6 +13,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -221,9 +222,16 @@ class PiperBrowserActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         applySavedBrowserTheme()
         super.onCreate(savedInstanceState)
+        // Keep the launch window transparent so the shared aurora stays visible
+        // during the Activity transition and while the WebView is being restored.
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
+        // Browser was the only main screen that did not install the shared
+        // aurora canvas. With a transparent launch window this left the first
+        // frame black until the browser content finished initializing.
+        PiperModernUi.watch(this)
         setContentView(R.layout.activity_piper_browser)
 
         sessionStore = BrowserSessionStore(this)
@@ -465,7 +473,7 @@ class PiperBrowserActivity : AppCompatActivity() {
             if (profileName != null && supportsIncognitoProfiles()) {
                 WebViewCompat.setProfile(this, profileName)
             }
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(browserCanvasColor())
             addJavascriptInterface(DownloadMetadataBridge(tabId), DOWNLOAD_BRIDGE_NAME)
             configureWebSettings(this)
             installBrowserLocation(this)
@@ -1397,7 +1405,7 @@ class PiperBrowserActivity : AppCompatActivity() {
                 showAboutDialog()
             }
         )
-        PiperModernUi.apply(root)
+        PiperModernUi.applyDialog(root)
         popup.showAtLocation(
             browserRoot,
             Gravity.BOTTOM or Gravity.END,
@@ -1408,7 +1416,7 @@ class PiperBrowserActivity : AppCompatActivity() {
 
     private fun popupSurfaceDrawable() = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        setColor(PiperModernUi.surfaceColor(this@PiperBrowserActivity))
+        setColor(PiperModernUi.dialogSurfaceColor(this@PiperBrowserActivity))
         cornerRadius = dp(8).toFloat()
         setStroke(dp(1), PiperModernUi.borderColor(this@PiperBrowserActivity))
     }
@@ -1724,7 +1732,7 @@ class PiperBrowserActivity : AppCompatActivity() {
             0,
             1f
         ))
-        PiperModernUi.apply(root)
+        PiperModernUi.applyDialog(root)
         dialog.setContentView(root)
         dialog.show()
     }
@@ -1755,7 +1763,7 @@ class PiperBrowserActivity : AppCompatActivity() {
     ): View {
         val accent = PiperModernUi.accentColor(this)
         val paleAccent = ColorUtils.blendARGB(
-            PiperModernUi.surfaceColor(this),
+            PiperModernUi.dialogSurfaceColor(this),
             accent,
             if (PiperModernUi.isDark(this)) 0.24f else 0.12f
         )
@@ -1855,15 +1863,16 @@ class PiperBrowserActivity : AppCompatActivity() {
 
     private fun applyBrowserChromeTheme() {
         val dark = isBrowserDarkTheme()
-        val background = if (dark) Color.rgb(14, 17, 22) else Color.rgb(246, 247, 249)
         val surface = PiperModernUi.surfaceColor(this)
         val text = PiperModernUi.textColor(this)
         val secondary = PiperModernUi.secondaryTextColor(this)
         val border = PiperModernUi.borderColor(this)
         val accent = PiperModernUi.accentColor(this)
 
-        browserRoot.setBackgroundColor(background)
-        browserContent.setBackgroundColor(background)
+        // The app-wide aurora is the canvas behind Browser chrome. Keep these roots
+        // transparent so opening the Activity cannot flash a solid black frame.
+        browserRoot.setBackgroundColor(Color.TRANSPARENT)
+        browserContent.setBackgroundColor(Color.TRANSPARENT)
         startPage.setBackgroundColor(Color.TRANSPARENT)
         bottomPanel.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -1945,6 +1954,9 @@ class PiperBrowserActivity : AppCompatActivity() {
         webView.setBackgroundColor(Color.parseColor(canvas))
         webView.invalidate()
     }
+
+    private fun browserCanvasColor(): Int =
+        if (isBrowserDarkTheme()) Color.rgb(14, 17, 22) else Color.rgb(246, 247, 249)
 
     private fun browserThemeLabel(mode: BrowserThemeMode): String = when (mode) {
         BrowserThemeMode.SYSTEM -> getString(R.string.browser_theme_system)
@@ -2320,7 +2332,7 @@ class PiperBrowserActivity : AppCompatActivity() {
                 1f
             )
         )
-        PiperModernUi.apply(root)
+        PiperModernUi.applyDialog(root)
         dialog.setContentView(root)
         dialog.show()
     }
@@ -2362,7 +2374,7 @@ class PiperBrowserActivity : AppCompatActivity() {
             isFocusable = true
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                setColor(PiperModernUi.surfaceColor(this@PiperBrowserActivity))
+                setColor(PiperModernUi.dialogSurfaceColor(this@PiperBrowserActivity))
                 cornerRadius = dp(8).toFloat()
                 setStroke(
                     dp(if (tab.id == activeTabId) 2 else 1),
@@ -2516,7 +2528,7 @@ class PiperBrowserActivity : AppCompatActivity() {
                 1f
             )
         )
-        PiperModernUi.apply(root)
+        PiperModernUi.applyDialog(root)
         dialog.setContentView(root)
         dialog.show()
     }
@@ -2555,7 +2567,7 @@ class PiperBrowserActivity : AppCompatActivity() {
     private fun createSheetRoot(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(PiperModernUi.surfaceColor(this@PiperBrowserActivity))
+            setBackgroundColor(PiperModernUi.dialogSurfaceColor(this@PiperBrowserActivity))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 (resources.displayMetrics.heightPixels * 0.78f).toInt()
@@ -2947,7 +2959,7 @@ class PiperBrowserActivity : AppCompatActivity() {
                 1f
             )
         )
-        PiperModernUi.apply(root)
+        PiperModernUi.applyDialog(root)
         dialog.setContentView(root)
         dialog.show()
     }

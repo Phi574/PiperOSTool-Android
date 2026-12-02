@@ -2,10 +2,8 @@
   "schemaVersion": 1,
   "screenId": "login",
   "layout": {
-    "type": "frame", "id": "loginRoot", "width": "match", "height": "match", "background": "@color/black",
+    "type": "frame", "id": "loginRoot", "width": "match", "height": "match", "background": "@null",
     "children": [
-      { "type": "image", "id": "authBackground", "width": "match", "height": "match", "src": "@drawable/backgroud", "scaleType": "centerCrop", "contentDescription": "" },
-      { "type": "view", "id": "modernAuthOverlay", "width": "match", "height": "match", "background": "@drawable/bg_auth_overlay" },
       { "type": "scroll", "width": "match", "height": "match", "fillViewport": true,
         "children": [
           { "type": "linear", "width": "match", "height": "wrap", "orientation": "vertical", "gravity": "center_horizontal", "padding": [24, 32, 24, 32],
@@ -25,8 +23,7 @@
                   { "type": "text", "width": "match", "height": "wrap", "margin": [0, 14, 0, 0], "gravity": "center", "text": "@string/auth_or_continue", "textColor": "#AFFFFFFF", "textSize": 12 },
                   { "type": "linear", "width": "match", "height": 56, "margin": [0, 8, 0, 0], "orientation": "horizontal",
                     "children": [
-                      { "type": "imageButton", "id": "btnGoogleSignIn", "width": 0, "height": "match", "weight": 1, "background": "@drawable/bg_auth_panel", "paddingAll": 14, "src": "@drawable/auth_google", "contentDescription": "@string/auth_google_button_description" },
-                      { "type": "imageButton", "id": "btnPhoneSignIn", "width": 0, "height": "match", "weight": 1, "margin": [10, 0, 0, 0], "background": "@drawable/bg_auth_panel", "paddingAll": 14, "src": "@drawable/auth_phone", "contentDescription": "@string/auth_phone_button_description" }
+                      { "type": "imageButton", "id": "btnGoogleSignIn", "width": "match", "height": "match", "background": "@drawable/bg_auth_panel", "paddingAll": 14, "src": "@drawable/auth_google", "contentDescription": "@string/auth_google_button_description" }
                     ]
                   },
                   { "type": "button", "id": "btnResendVerification", "width": "match", "height": 48, "margin": [0, 8, 0, 0], "background": "@drawable/bg_auth_panel", "text": "@string/auth_email_verification_resend", "textColor": "@color/white", "textSize": 12, "visibility": "gone" }

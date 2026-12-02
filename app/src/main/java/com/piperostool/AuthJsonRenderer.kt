@@ -25,7 +25,6 @@ import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import com.hbb20.CountryCodePicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -39,19 +38,25 @@ object AuthJsonRenderer {
 
     fun loadingView(context: Context): View {
         val root = FrameLayout(context).apply {
-            setBackgroundColor(Color.rgb(12, 17, 27))
+            setBackgroundColor(Color.TRANSPARENT)
             isFocusableInTouchMode = true
         }
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(context, 28), dp(context, 24), dp(context, 28), dp(context, 24))
+            background = rounded(
+                PiperModernUi.surfaceColor(context), dp(context, 24).toFloat(),
+                PiperModernUi.borderColor(context)
+            )
         }
-        content.addView(ProgressBar(context), LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)))
+        content.addView(ProgressBar(context).apply {
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(PiperModernUi.accentColor(context))
+        }, LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)))
         content.addView(
             TextView(context).apply {
                 text = "Đang tải giao diện xác thực…"
-                setTextColor(Color.WHITE)
+                setTextColor(PiperModernUi.textColor(context))
                 textSize = 15f
                 gravity = Gravity.CENTER
             },
@@ -68,7 +73,7 @@ object AuthJsonRenderer {
         onClose: () -> Unit
     ): View {
         val root = FrameLayout(context).apply {
-            setBackgroundColor(Color.rgb(9, 13, 22))
+            setBackgroundColor(Color.TRANSPARENT)
             isClickable = true
             isFocusableInTouchMode = true
         }
@@ -77,7 +82,8 @@ object AuthJsonRenderer {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(context, 26), dp(context, 28), dp(context, 26), dp(context, 24))
             background = rounded(
-                Color.rgb(23, 31, 45), dp(context, 24).toFloat(), Color.rgb(67, 79, 98)
+                PiperModernUi.surfaceColor(context), dp(context, 24).toFloat(),
+                PiperModernUi.borderColor(context)
             )
             elevation = dp(context, 8).toFloat()
         }
@@ -93,7 +99,7 @@ object AuthJsonRenderer {
         card.addView(
             TextView(context).apply {
                 text = config.unavailableTitle
-                setTextColor(Color.WHITE)
+                setTextColor(PiperModernUi.textColor(context))
                 textSize = 20f
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
@@ -103,7 +109,7 @@ object AuthJsonRenderer {
         card.addView(
             TextView(context).apply {
                 text = config.unavailableMessage
-                setTextColor(Color.rgb(190, 199, 212))
+                setTextColor(PiperModernUi.secondaryTextColor(context))
                 textSize = 14f
                 gravity = Gravity.CENTER
                 setLineSpacing(dp(context, 3).toFloat(), 1f)
@@ -114,8 +120,11 @@ object AuthJsonRenderer {
             Button(context).apply {
                 text = config.unavailableButton.ifBlank { "Đóng" }
                 isAllCaps = false
-                setTextColor(Color.WHITE)
-                background = rounded(Color.rgb(48, 107, 238), dp(context, 16).toFloat())
+                setTextColor(PiperModernUi.onAccentColor(context))
+                background = rounded(
+                    PiperModernUi.accentColor(context), dp(context, 16).toFloat(),
+                    PiperModernUi.accentColor(context)
+                )
                 setOnClickListener { onClose() }
             },
             LinearLayout.LayoutParams(-1, dp(context, 50)).apply { topMargin = dp(context, 22) }
@@ -139,6 +148,13 @@ object AuthJsonRenderer {
 
     private fun buildNode(context: Context, node: JSONObject, parent: ViewGroup?): View {
         val type = node.optString("type")
+        val nodeId = node.optString("id")
+        if ((type == "image" && (nodeId == "authBackground" ||
+                node.optString("src") == "@drawable/backgroud")) ||
+            (type == "view" && nodeId == "modernAuthOverlay")
+        ) {
+            return View(context).apply { visibility = View.GONE }
+        }
         val view: View = when (type) {
             "frame" -> FrameLayout(context)
             "linear" -> LinearLayout(context).apply {
@@ -157,7 +173,6 @@ object AuthJsonRenderer {
             "image" -> ImageView(context)
             "imageButton" -> ImageButton(context)
             "inputLayout" -> TextInputLayout(context)
-            "countryPicker" -> CountryCodePicker(context)
             "view", "space" -> View(context)
             else -> throw IllegalArgumentException("Component auth không hỗ trợ: $type")
         }
@@ -207,12 +222,6 @@ object AuthJsonRenderer {
             resolveText(context, node.opt("hint"))?.let { view.hint = it }
             view.isHintEnabled = node.optBoolean("hintEnabled", true)
         }
-        if (view is CountryCodePicker) {
-            node.optString("defaultCountry").takeIf { it.isNotBlank() }?.let {
-                view.setDefaultCountryUsingNameCode(it)
-            }
-        }
-
         val children = node.optJSONArray("children")
         if (view is ViewGroup && children != null) {
             for (index in 0 until children.length()) {
@@ -240,8 +249,13 @@ object AuthJsonRenderer {
             val p = dp(context, node.optInt("paddingAll"))
             view.setPadding(p, p, p, p)
         }
-        node.optString("background").takeIf { it.isNotBlank() }?.let {
-            applyBackground(context, view, it)
+        val nodeId = node.optString("id")
+        if (nodeId.endsWith("Root", ignoreCase = true)) {
+            view.setBackgroundColor(Color.TRANSPARENT)
+        } else {
+            node.optString("background").takeIf { it.isNotBlank() }?.let {
+                if (it != "@drawable/backgroud") applyBackground(context, view, it)
+            }
         }
         if (node.has("visibility")) {
             view.visibility = when (node.optString("visibility")) {
@@ -366,7 +380,6 @@ object AuthJsonRenderer {
         "textPassword" -> android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         "textPersonName" -> android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME
         "numberPassword" -> android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        "phone" -> android.text.InputType.TYPE_CLASS_PHONE
         "number" -> android.text.InputType.TYPE_CLASS_NUMBER
         else -> android.text.InputType.TYPE_CLASS_TEXT
     }

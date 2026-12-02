@@ -8,26 +8,17 @@
     <item name="piper_auto_font_text_watcher" type="id" />
     <item name="piper_auto_font_compact_fit" type="id" />
     <item name="piper_auto_font_ignore" type="id" />
-    <item name="authBackground" type="id" />
     <item name="authVersion" type="id" />
     <item name="btnConfirm" type="id" />
     <item name="btnGoogleSignIn" type="id" />
     <item name="btnLogin" type="id" />
     <item name="btnLogout" type="id" />
-    <item name="btnPhoneBack" type="id" />
-    <item name="btnPhoneResend" type="id" />
-    <item name="btnPhoneSendCode" type="id" />
-    <item name="btnPhoneSignIn" type="id" />
-    <item name="btnPhoneVerify" type="id" />
     <item name="btnRegister" type="id" />
     <item name="btnResendVerification" type="id" />
     <item name="btnResetPassword" type="id" />
     <item name="btnSignup" type="id" />
     <item name="edtForgotEmail" type="id" />
     <item name="edtPassword" type="id" />
-    <item name="edtPhoneCode" type="id" />
-    <item name="edtPhoneDisplayName" type="id" />
-    <item name="edtPhoneNumber" type="id" />
     <item name="edtSignupConfirm" type="id" />
     <item name="edtSignupEmail" type="id" />
     <item name="edtSignupName" type="id" />
@@ -49,12 +40,6 @@
     <item name="lockVersion" type="id" />
     <item name="loginOfflineState" type="id" />
     <item name="loginRoot" type="id" />
-    <item name="modernAuthOverlay" type="id" />
-    <item name="phoneAuthRoot" type="id" />
-    <item name="phoneAuthSummary" type="id" />
-    <item name="phoneAuthTitle" type="id" />
-    <item name="phoneAuthVersion" type="id" />
-    <item name="phoneCountryPicker" type="id" />
     <item name="signupOfflineState" type="id" />
     <item name="signupRoot" type="id" />
     <item name="signupVersion" type="id" />
@@ -62,7 +47,6 @@
     <item name="tvBackToLogin" type="id" />
     <item name="tvBackToLoginFromForgot" type="id" />
     <item name="tvForgotPassword" type="id" />
-    <item name="tvPhoneAuthStatus" type="id" />
     <item name="tvSignUp" type="id" />
     <item name="tvSubTitle" type="id" />
     <item name="tvTitle" type="id" />

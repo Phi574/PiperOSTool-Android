@@ -3,7 +3,8 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/backgroud">
+    android:id="@+id/startupRoot"
+    android:background="@android:color/transparent">
 
     <androidx.media3.ui.PlayerView
         android:id="@+id/startupIntroVideo"
@@ -91,7 +92,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
-                android:text="Đang chuẩn bị kiểm tra…"
+                android:text="@string/startup_preparing_checks"
                 android:textColor="#FFFFFFFF"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -102,7 +103,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="○ Internet"
+            android:text="@string/startup_status_internet"
             android:textColor="#CCFFFFFF"
             android:textSize="12sp" />
 
@@ -111,7 +112,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="○ GitHub"
+            android:text="@string/startup_status_github"
             android:textColor="#CCFFFFFF"
             android:textSize="12sp" />
 
@@ -120,7 +121,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="○ Firebase Auth"
+            android:text="@string/startup_status_firebase"
             android:textColor="#CCFFFFFF"
             android:textSize="12sp" />
 
@@ -129,7 +130,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="○ Bản cập nhật"
+            android:text="@string/startup_status_update"
             android:textColor="#CCFFFFFF"
             android:textSize="12sp" />
     </LinearLayout>

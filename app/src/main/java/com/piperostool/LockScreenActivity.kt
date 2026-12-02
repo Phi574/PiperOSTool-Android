@@ -9,7 +9,6 @@ import android.text.InputFilter
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
@@ -95,9 +94,6 @@ class LockScreenActivity : AppCompatActivity() {
     }
 
     private fun initializeLockScreen() {
-        // 1. ÁP DỤNG HÌNH NỀN TÙY CHỈNH
-        applyCustomBackground()
-
         initViews()
         setupBiometric()
 
@@ -164,34 +160,6 @@ class LockScreenActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-    }
-
-    // ==========================================================
-    // HÀM ÁP DỤNG HÌNH NỀN TÙY CHỈNH
-    // ==========================================================
-    private fun applyCustomBackground() {
-        val prefs = AccountDataScope.preferences(this, "PiperPrefs")
-        val hasCustomBg = prefs.getBoolean("has_custom_bg", false)
-
-        // Lấy trực tiếp lớp gốc ngoài cùng của màn hình (chính là thẻ ConstraintLayout)
-        val bgView = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-
-        if (hasCustomBg) {
-            try {
-                // Đọc file ảnh custom_bg.jpg từ bộ nhớ kín của app
-                val file = AccountDataScope.file(this, "appearance", "custom_bg.jpg")
-                if (file.exists()) {
-                    val drawable = android.graphics.drawable.Drawable.createFromPath(file.absolutePath)
-                    bgView.background = drawable
-                } else {
-                    bgView.setBackgroundResource(R.drawable.backgroud)
-                }
-            } catch (e: Exception) {
-                bgView.setBackgroundResource(R.drawable.backgroud)
-            }
-        } else {
-            bgView.setBackgroundResource(R.drawable.backgroud)
-        }
     }
 
     private fun initViews() {

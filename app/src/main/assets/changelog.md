@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.7.PRE — Bản xem trước
+- Cải tiến PiperOS Fake Map GPS: xác nhận trước khi chuyển khỏi tác vụ đang chạy, hiện tuyến dự kiến ngay, giới hạn 5 điểm qua và thêm lớp bản đồ Bình thường/Vệ tinh/Địa hình.
+- Dùng Android Fused Location độ chính xác cao cho nút lấy vị trí hiện tại; tăng khả năng tương thích đầu ra mock GPS/Network/Fused cho ứng dụng nhận vị trí mô phỏng.
+- Cập nhật giao diện Home và Thông tin với nền Aurora, thẻ liên hệ và biểu tượng mới; đồng bộ màu chủ đề, màu nhấn và cửa sổ nổi.
+- Loại bỏ đăng nhập/liên kết số điện thoại và các font VT323/Silkscreen; sửa kiểm tra chứng chỉ và nhận diện quảng cáo/mua trong ứng dụng trong phần phân tích APK.
+- Nâng versionCode lên 117.
+
 ## 3.9.6.PRE — Bản xem trước
 - Sửa luồng đăng nhập sau cập nhật và tách riêng kiểm tra cập nhật ổn định khỏi BETA/PREVIEW.
 - Bổ sung kiểm tra chữ ký APK V1, V2, V3, V3.1 và V3.2 lai cho Android 17; tiếp tục xác minh fallback phù hợp trên Android cũ.
@@ -78,7 +85,7 @@
 - Thêm trạng thái và công tắc cấp quyền `shell_commands` trong PiperOS ADB, kèm cảnh báo rủi ro cho Secure/Global Settings và xác nhận trước khi khôi phục toàn bảng.
 - Thêm xác nhận lưu theo giao diện PiperOS và chức năng khôi phục các khóa SetEdit đã chỉnh về giá trị trước lần sửa đầu tiên.
 - Sửa thông báo ghép đôi PiperOS ADB để dọn trạng thái xác minh/loading khi Android đã cấp quyền; bổ sung PiperOS 2FA và PiperOS SetEdit vào Công cụ PiperOS trong trang Info.
-- Bật quản lý liên kết đăng nhập Firebase: xem provider đang liên kết, thêm Google cùng email tài khoản, liên kết số điện thoại và gỡ liên kết số điện thoại.
+- Bật quản lý liên kết đăng nhập Firebase: xem provider đang liên kết và thêm Google vào tài khoản email.
 - Sửa khoảng đệm vùng an toàn trên trang Đổi mật khẩu để nội dung không chạm thanh trạng thái.
 - Nâng versionCode lên 101.
 

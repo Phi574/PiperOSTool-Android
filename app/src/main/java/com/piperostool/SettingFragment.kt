@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -29,7 +28,6 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import java.util.concurrent.Executor
-import kotlin.system.exitProcess
 
 
 
@@ -50,11 +48,6 @@ class SettingFragment : Fragment() {
     private lateinit var biometricPrompt: BiometricPrompt
     private lateinit var promptInfo: BiometricPrompt.PromptInfo
 
-    private lateinit var layoutChangeBackground: LinearLayout
-
-    private lateinit var layoutResetBackground: LinearLayout
-
-    private lateinit var tvCurrentBackground: TextView
     private lateinit var layoutColorMode: View
     private lateinit var layoutLanguage: View
     private lateinit var layoutFont: View
@@ -71,8 +64,6 @@ class SettingFragment : Fragment() {
         R.id.permissionsIconContainer to R.id.permissionsSettingsIcon,
         R.id.languageIconContainer to R.id.languageSettingsIcon,
         R.id.fontIconContainer to R.id.fontSettingsIcon,
-        R.id.backgroundIconContainer to R.id.backgroundSettingsIcon,
-        R.id.resetBackgroundIconContainer to R.id.resetBackgroundSettingsIcon,
         R.id.updateIconContainer to R.id.updateSettingsIcon,
         R.id.logoutIconContainer to R.id.logoutSettingsIcon
     )
@@ -92,15 +83,6 @@ class SettingFragment : Fragment() {
         get() = auth.currentUser?.uid ?: "unknown_user"
 // Launcher cho Device Admin
 
-    private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri?.let {
-            if (saveImageToInternalStorage(it)) {
-                showRestartDialog()
-            } else {
-                Toast.makeText(context, "Lỗi khi lưu ảnh! Hãy thử ảnh khác.", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
     private val adminResultLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         updateAdminSwitchState()
     }
@@ -165,21 +147,11 @@ class SettingFragment : Fragment() {
 
         setupDeviceAdmin()
 
-        updateBackgroundStatusText()
         updateAppearanceStatus()
 
         layoutLanguage.setOnClickListener { showLanguageDialog() }
         layoutFont.setOnClickListener { showFontDialog() }
 
-
-        // --- XỬ LÝ HÌNH NỀN (MỚI) ---
-        layoutChangeBackground.setOnClickListener {
-            pickImageLauncher.launch("image/*") // Mở thư viện chọn ảnh
-        }
-
-        layoutResetBackground.setOnClickListener {
-            resetBackgroundAndRestart()
-        }
 
 // --- XỬ LÝ SWITCH VÂN TAY (Chỉ bắt sự kiện Layout) ---
 
@@ -254,8 +226,6 @@ class SettingFragment : Fragment() {
             R.id.layoutColorMode,
             R.id.layoutLanguage,
             R.id.layoutFont,
-            R.id.layoutChangeBackground,
-            R.id.layoutResetBackground,
             R.id.btnSettingLogout,
         )
         rowIds.forEach { id ->
@@ -290,11 +260,6 @@ class SettingFragment : Fragment() {
         tvChangeLockStatus = view.findViewById(R.id.tvChangeLockStatus)
 
 
-        layoutChangeBackground = view.findViewById(R.id.layoutChangeBackground)
-
-        layoutResetBackground = view.findViewById(R.id.layoutResetBackground)
-
-        tvCurrentBackground = view.findViewById(R.id.tvCurrentBackground)
         layoutColorMode = view.findViewById(R.id.layoutColorMode)
         layoutLanguage = view.findViewById(R.id.layoutLanguage)
         layoutFont = view.findViewById(R.id.layoutFont)
@@ -631,72 +596,6 @@ class SettingFragment : Fragment() {
     }
 
 
-
-    // ==========================================
-    // CÁC HÀM XỬ LÝ HÌNH NỀN (MỚI)
-    // ==========================================
-    private fun updateBackgroundStatusText() {
-        val prefs = AccountDataScope.preferences(requireContext(), "PiperPrefs")
-        val hasCustomBg = prefs.getBoolean("has_custom_bg", false)
-        tvCurrentBackground.text = if (hasCustomBg) "Tùy chỉnh" else "Mặc định"
-    }
-
-    private fun saveImageToInternalStorage(uri: Uri): Boolean {
-        return try {
-            val inputStream = requireContext().contentResolver.openInputStream(uri)
-            // Tạo một file tên là custom_bg.jpg nằm sâu trong app
-            val file = AccountDataScope.file(requireContext(), "appearance", "custom_bg.jpg")
-            val outputStream = java.io.FileOutputStream(file)
-
-            // Copy dữ liệu ảnh sang file
-            inputStream?.copyTo(outputStream)
-            inputStream?.close()
-            outputStream.close()
-
-            // Dùng commit() thay vì apply() để bắt máy tính phải lưu xong ngay lập tức
-            val prefs = AccountDataScope.preferences(requireContext(), "PiperPrefs")
-            prefs.edit().putBoolean("has_custom_bg", true).commit()
-
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
-
-    // Cập nhật hàm Reset
-    private fun resetBackgroundAndRestart() {
-        val prefs = AccountDataScope.preferences(requireContext(), "PiperPrefs")
-        if (prefs.getBoolean("has_custom_bg", false)) {
-            // Xóa file ảnh tùy chỉnh đi
-            val file = AccountDataScope.file(requireContext(), "appearance", "custom_bg.jpg")
-            if (file.exists()) file.delete()
-
-            prefs.edit().putBoolean("has_custom_bg", false).commit()
-            showRestartDialog()
-        } else {
-            Toast.makeText(context, "Đã là hình nền mặc định", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun showRestartDialog() {
-        PiperDialog.showConfirm(
-            context = requireContext(),
-            title = "Yêu cầu khởi động lại",
-            message = "Cần khởi động lại ứng dụng để áp dụng hình nền mới.",
-            positiveLabel = "Khởi động lại ngay",
-            negativeLabel = "Để sau",
-            onConfirm = ::restartApp
-        )
-    }
-
-    private fun restartApp() {
-        // Tắt app hiện tại và mở lại
-        val intent = Intent(requireContext(), WelcomeActivity::class.java) // Hoặc SplashScreenActivity
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        startActivity(intent)
-        Runtime.getRuntime().exit(0)
-    }
 
 // --- LOGIC KIỂM TRA FIREBASE & TRẠNG THÁI ---
 

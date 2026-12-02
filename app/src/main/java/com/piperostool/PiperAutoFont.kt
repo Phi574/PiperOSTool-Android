@@ -11,7 +11,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewParent
 import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.EditText
@@ -28,29 +27,16 @@ import java.util.ArrayDeque
 import java.lang.ref.WeakReference
 
 object PiperAutoFont {
-    private enum class TextLanguage { VIETNAMESE, ENGLISH }
-
-    private lateinit var vt323: Typeface
-    private lateinit var silkscreen: Typeface
     private lateinit var inter: Typeface
 
     fun initialize(context: Context) {
-        // The default path never loads a bundled font. Load them only as optional choices,
-        // and keep the app usable with the device font if a resource cannot be loaded.
-        vt323 = runCatching { ResourcesCompat.getFont(context, R.font.vt323) }
-            .getOrNull() ?: Typeface.DEFAULT
-        silkscreen = runCatching { ResourcesCompat.getFont(context, R.font.silkscreen) }
-            .getOrNull() ?: Typeface.DEFAULT
+        // System is the default; Inter is the only bundled app-wide font option.
         inter = runCatching { ResourcesCompat.getFont(context, R.font.inter) }
             .getOrNull() ?: Typeface.DEFAULT
     }
 
-    fun clearTypefaceCache() {
-        // Font selection is resolved from the bundled font families only.
-    }
-
     fun watch(root: View) {
-        if (!::vt323.isInitialized || root.getTag(R.id.piper_auto_font_watcher) == true) {
+        if (!::inter.isInitialized || root.getTag(R.id.piper_auto_font_watcher) == true) {
             return
         }
         root.setTag(R.id.piper_auto_font_watcher, true)
@@ -63,27 +49,24 @@ object PiperAutoFont {
 
     fun apply(textView: TextView) {
         if (
-            !::vt323.isInitialized ||
+            !::inter.isInitialized ||
             textView.getTag(R.id.piper_auto_font_ignore) == true
         ) return
         PiperUiText.apply(textView)
         ensureTextWatcher(textView)
         configureCompactTextFit(textView)
         val fontKey = PiperFontPreferences.selectedKey(textView.context)
-        val language = if (fontKey == PiperFontPreferences.BILINGUAL) {
-            detectLanguage(textView)
-        } else null
         val requestedStyle = textView.typeface?.style ?: Typeface.NORMAL
-        val signature = "$fontKey|${language?.name}|${textView.text}|$requestedStyle"
+        val signature = "$fontKey|${textView.text}|$requestedStyle"
         if (textView.getTag(R.id.piper_auto_font_signature) == signature) return
 
-        val family = selectedTypeface(fontKey, language)
+        val family = selectedTypeface(fontKey)
         textView.typeface = Typeface.create(family, requestedStyle)
         textView.setTag(R.id.piper_auto_font_signature, signature)
     }
 
     fun apply(root: View) {
-        if (!::vt323.isInitialized) return
+        if (!::inter.isInitialized) return
         applyToTree(root)
     }
 
@@ -102,8 +85,10 @@ object PiperAutoFont {
                 }
                 is ViewGroup -> {
                     PiperUiText.apply(view)
-                    for (index in 0 until view.childCount) {
-                        pending.addLast(view.getChildAt(index))
+                    if (view.id != R.id.twoFactorList) {
+                        for (index in 0 until view.childCount) {
+                            pending.addLast(view.getChildAt(index))
+                        }
                     }
                 }
                 else -> PiperUiText.apply(view)
@@ -114,27 +99,18 @@ object PiperAutoFont {
     /** TextInputLayout draws its floating and collapsed hints itself, so those labels
      * do not inherit the font from their TextInputEditText child. */
     private fun apply(layout: TextInputLayout) {
-        if (!::vt323.isInitialized || layout.getTag(R.id.piper_auto_font_ignore) == true) return
+        if (!::inter.isInitialized || layout.getTag(R.id.piper_auto_font_ignore) == true) return
         val fontKey = PiperFontPreferences.selectedKey(layout.context)
         val hint = layout.hint?.toString().orEmpty()
-        val language = if (fontKey == PiperFontPreferences.BILINGUAL) {
-            languageOf(hint) ?: if (PiperUiPreferences.language(layout.context) == "vi") {
-                TextLanguage.VIETNAMESE
-            } else TextLanguage.ENGLISH
-        } else null
         val requestedStyle = layout.typeface?.style ?: Typeface.NORMAL
-        val signature = "$fontKey|${language?.name}|$hint|$requestedStyle"
+        val signature = "$fontKey|$hint|$requestedStyle"
         if (layout.getTag(R.id.piper_auto_font_signature) == signature) return
-        layout.setTypeface(Typeface.create(selectedTypeface(fontKey, language), requestedStyle))
+        layout.setTypeface(Typeface.create(selectedTypeface(fontKey), requestedStyle))
         layout.setTag(R.id.piper_auto_font_signature, signature)
     }
 
-    private fun selectedTypeface(fontKey: String, language: TextLanguage?): Typeface = when {
-        fontKey == PiperFontPreferences.SYSTEM -> Typeface.DEFAULT
-        fontKey == PiperFontPreferences.INTER -> inter
-        fontKey == PiperFontPreferences.BILINGUAL && language == TextLanguage.VIETNAMESE -> vt323
-        else -> silkscreen
-    }
+    private fun selectedTypeface(fontKey: String): Typeface =
+        if (fontKey == PiperFontPreferences.INTER) inter else Typeface.DEFAULT
 
     private fun ensureTextWatcher(textView: TextView) {
         if (textView.getTag(R.id.piper_auto_font_text_watcher) != null) return
@@ -178,48 +154,8 @@ object PiperAutoFont {
         )
     }
 
-    private fun detectLanguage(textView: TextView): TextLanguage {
-        val ownText = textView.text?.toString().orEmpty()
-        languageOf(ownText)?.let { return it }
-
-        var parent: ViewParent? = textView.parent
-        repeat(NEUTRAL_PARENT_DEPTH) {
-            val group = parent as? ViewGroup ?: return@repeat
-            var englishFound = false
-            for (index in 0 until group.childCount) {
-                val sibling = group.getChildAt(index)
-                if (sibling === textView || sibling !is TextView) continue
-                when (languageOf(sibling.text?.toString().orEmpty())) {
-                    TextLanguage.VIETNAMESE -> return TextLanguage.VIETNAMESE
-                    TextLanguage.ENGLISH -> englishFound = true
-                    null -> Unit
-                }
-            }
-            if (englishFound) return TextLanguage.ENGLISH
-            parent = group.parent
-        }
-
-        return if (PiperUiPreferences.language(textView.context) == "vi") {
-            TextLanguage.VIETNAMESE
-        } else {
-            TextLanguage.ENGLISH
-        }
-    }
-
-    private fun languageOf(text: String): TextLanguage? {
-        if (text.any(VIETNAMESE_CHARACTERS::contains)) return TextLanguage.VIETNAMESE
-        if (text.any { it in 'A'..'Z' || it in 'a'..'z' }) return TextLanguage.ENGLISH
-        return null
-    }
-
-    private const val NEUTRAL_PARENT_DEPTH = 3
     private const val COMPACT_MIN_SIZE_RATIO = 0.68f
     private const val COMPACT_ABSOLUTE_MIN_SP = 7
-    private const val VIETNAMESE_CHARACTERS =
-        "ÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠ" +
-            "ÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ" +
-            "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡ" +
-            "ùúụủũưừứựửữỳýỵỷỹđ"
 }
 
 class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks {
@@ -273,6 +209,8 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
         resumedActivity = WeakReference(activity)
         PiperAutoFont.watch(activity.window.decorView)
         PiperModernUi.watch(activity)
+        PiperModernUi.setAuroraVisible(activity, true)
+        PiperModernUi.setAuroraAnimationActive(activity, true)
         routingAccountState = false
         syncAccountObservation()
         latestAccountState?.let { routeAccountState(activity, it) }
@@ -286,6 +224,9 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
 
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityPaused(activity: Activity) {
+        // Keep the last aurora frame visible behind the next Activity window while
+        // its content is being created; hide only the animation work, never the backdrop.
+        PiperModernUi.setAuroraAnimationActive(activity, false)
         if (resumedActivity.get() === activity) resumedActivity.clear()
     }
     override fun onActivityStopped(activity: Activity) = Unit
@@ -331,7 +272,6 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
                     activity is LoginActivity ||
                     activity is WelcomeActivity ||
                     activity is SignupActivity ||
-                    activity is PhoneAuthActivity ||
                     activity is ForgotPassword ||
                     activity is SplashScreenActivity
                 ) return

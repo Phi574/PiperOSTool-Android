@@ -28,33 +28,11 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <LinearLayout
-                android:id="@+id/infoHeroHeader"
+            <View
+                android:id="@+id/infoHeroScrollSpacer"
                 android:layout_width="match_parent"
                 android:layout_height="360dp"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingBottom="54dp">
-
-                <TextView
-                    android:id="@+id/tvInfoHeroTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans"
-                    android:text="PiperOS Tool"
-                    android:textColor="#FFFFFF"
-                    android:textSize="38sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvInfoHeroVersion"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="7dp"
-                    android:fontFamily="monospace"
-                    android:textColor="#BFFFFFFF"
-                    android:textSize="12sp" />
-            </LinearLayout>
+                android:importantForAccessibility="no" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/infoHealthCard"
@@ -130,7 +108,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Firebase Auth được kiểm tra qua kết nối backend và App Check; không thử phương thức đăng nhập hay gửi SMS."
+                        android:text="@string/info_firebase_auth_note"
                         android:textColor="#AFFFFFFF"
                         android:textSize="10sp" />
                 </LinearLayout>
@@ -194,7 +172,69 @@
                 android:text="@string/info_product_footer"
                 android:textColor="#AFFFFFFF"
                 android:textSize="12sp" />
+
+            <LinearLayout
+                android:id="@+id/infoDeveloperPill"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="28dp"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="18dp">
+
+                <ImageView
+                    android:id="@+id/ivInfoDeveloperIcon"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/dev" />
+
+                <TextView
+                    android:id="@+id/tvInfoDeveloperName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="9dp"
+                    android:text="HOANG VAN PHI"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+
+    <LinearLayout
+        android:id="@+id/infoHeroHeader"
+        android:layout_width="0dp"
+        android:layout_height="360dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingBottom="54dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/infoScroll">
+
+        <TextView
+            android:id="@+id/tvInfoHeroTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/macintosh_skeletal_filled"
+            android:text="PiperOS Tool"
+            android:textColor="#FFFFFF"
+            android:textSize="50sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvInfoHeroVersion"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:fontFamily="monospace"
+            android:textColor="#BFFFFFFF"
+            android:textSize="12sp" />
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

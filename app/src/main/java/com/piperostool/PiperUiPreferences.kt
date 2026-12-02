@@ -4,8 +4,10 @@ import android.app.Activity
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
@@ -93,7 +95,9 @@ object PiperUiPreferences {
     }
 
     fun isDark(context: Context, mode: PiperColorMode = colorMode(context)): Boolean = when (mode) {
-        PiperColorMode.SYSTEM -> context.resources.configuration.uiMode and
+        // Activity resources can contain AppCompat's last applied override. Read the
+        // device configuration directly so SYSTEM always follows the OS appearance.
+        PiperColorMode.SYSTEM -> Resources.getSystem().configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         PiperColorMode.LIGHT -> false
         PiperColorMode.DARK -> true
@@ -233,10 +237,28 @@ object PiperModernUi {
             root.viewTreeObserver.addOnGlobalLayoutListener {
                 // Decor views can survive AppCompat's night-mode recreation. Read the
                 // mode from each current child instead of the Activity captured here.
-                applyTree(root) { view -> palette(view.context) }
+                installAuroraBackground(activity)
+                applyTree(root, { view -> palette(view.context) })
             }
         }
         refresh(activity)
+    }
+
+    fun setAuroraVisible(activity: Activity, visible: Boolean) {
+        val decor = activity.window.decorView as? ViewGroup ?: return
+        val background = decor.findViewWithTag<InfoAuroraBackgroundView>(AURORA_TAG)
+            ?: run {
+                installAuroraBackground(activity)
+                decor.findViewWithTag<InfoAuroraBackgroundView>(AURORA_TAG)
+            }
+            ?: return
+        background.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+    }
+
+    fun setAuroraAnimationActive(activity: Activity, active: Boolean) {
+        (activity.window.decorView as? ViewGroup)
+            ?.findViewWithTag<InfoAuroraBackgroundView>(AURORA_TAG)
+            ?.setAnimationActive(active)
     }
 
     fun refresh(activity: Activity) {
@@ -244,9 +266,9 @@ object PiperModernUi {
         val colors = palette(activity)
         val darkFraction = themeFraction(activity)
         applyWindow(activity.window, colors, darkFraction >= 0.5f)
-        installAmbientBackground(activity, darkFraction)
+        installAuroraBackground(activity)
         val root = activity.window.decorView
-        applyTree(root) { view -> palette(view.context) }
+        applyTree(root, { view -> palette(view.context) })
         (activity as? HomeActivity)?.refreshThemeDependentChrome()
     }
 
@@ -254,26 +276,43 @@ object PiperModernUi {
         val colors = palette(root.context)
         root.backgroundTintList = null
         root.background = rounded(colors.surface, colors.border, 14f, root)
-        applyTree(root) { view -> palette(view.context) }
+        applyTree(root, { view -> palette(view.context) })
+    }
+
+    /** Applies the same translucent glass surfaces used by the app's cards to dialogs. */
+    fun applyDialog(root: View) {
+        val colors = dialogPalette(root.context)
+        root.backgroundTintList = null
+        root.background = rounded(colors.surface, colors.border, 18f, root)
+        // A dialog's outer panel is also parented by android.R.id.content. Do not
+        // mistake that panel for an Activity page root and clear its surface.
+        applyTree(root, { view -> dialogPalette(view.context) }, preserveRootSurface = true)
     }
 
     private fun applyWindow(window: Window, palette: Palette, dark: Boolean) {
-        window.statusBarColor = palette.background
-        window.navigationBarColor = palette.surface
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
         }
     }
 
-    private fun applyTree(root: View, paletteFor: (View) -> Palette) {
+    private fun applyTree(
+        root: View,
+        paletteFor: (View) -> Palette,
+        preserveRootSurface: Boolean = false
+    ) {
         val pending = ArrayDeque<View>()
         pending.add(root)
         while (pending.isNotEmpty()) {
             val view = pending.removeFirst()
             val palette = paletteFor(view)
             if (view.getTag(R.id.piper_modern_ui_applied) != palette.hashCode()) {
-                applyView(view, palette)
+                applyView(view, palette, preserveRootSurface = preserveRootSurface && view === root)
                 view.setTag(R.id.piper_modern_ui_applied, palette.hashCode())
             }
             if (view is ViewGroup && !preserveChildren(view)) {
@@ -282,20 +321,27 @@ object PiperModernUi {
         }
     }
 
-    private fun applyView(view: View, palette: Palette) {
+    private fun applyView(view: View, palette: Palette, preserveRootSurface: Boolean = false) {
         if (view.getTag(R.id.piper_preserve_modern_colors) == true) return
         val name = resourceName(view)
-        if (name == "homeBackground") {
-            if (view.rootView.findViewById<View>(R.id.homeRoot) == null) view.visibility = View.GONE
-            return
-        }
         if (name == "bottomNavCard") return
-        if (isPageRoot(name)) {
-            view.setBackgroundColor(Color.TRANSPARENT)
+        if (name == "infoDeveloperPill") {
+            view.backgroundTintList = null
+            view.background = rounded(palette.accent, palette.accent, 100f, view)
+            view.elevation = 0f
             return
         }
-
-        if (name == "modernAuthOverlay") {
+        if (name == "ivInfoDeveloperIcon" && view is ImageView) {
+            view.imageTintList = android.content.res.ColorStateList.valueOf(palette.onAccent)
+            return
+        }
+        if (name == "tvInfoDeveloperName" && view is TextView) {
+            view.setTextColor(palette.onAccent)
+            return
+        }
+        if ((!preserveRootSurface && isActivityContentRoot(view)) ||
+            isFragmentPageRoot(view) || isPageRoot(name)
+        ) {
             view.setBackgroundColor(Color.TRANSPARENT)
             return
         }
@@ -355,28 +401,8 @@ object PiperModernUi {
         when (view) {
             is MaterialCardView -> {
                 view.backgroundTintList = null
-                val customBackground = AccountDataScope.preferences(view.context, "PiperPrefs")
-                    .getBoolean("has_custom_bg", false)
-                val cardColor = when (name) {
-                    "updateAction" -> palette.accent
-                    else -> palette.surface
-                }
-                val infoSurface = name in INFO_TRANSLUCENT_SURFACES
-                val infoDarkFraction = if (infoSurface) themeFraction(view.context) else 0f
-                val infoFill = ColorUtils.blendARGB(
-                    Color.WHITE,
-                    Color.rgb(22, 29, 45),
-                    infoDarkFraction
-                )
                 view.setCardBackgroundColor(
-                    if (infoSurface) {
-                        ColorUtils.setAlphaComponent(
-                            infoFill,
-                            (255f - 48f * infoDarkFraction).toInt().coerceIn(195, 255)
-                        )
-                    } else if (customBackground && name != "updateAction") {
-                        ColorUtils.setAlphaComponent(cardColor, if (isDark(view.context)) 218 else 226)
-                    } else cardColor
+                    if (name == "updateAction") palette.accent else palette.surface
                 )
                 val accentOutline = name in ACCENT_GLOW_BUTTONS
                 view.strokeColor = if (accentOutline) {
@@ -476,6 +502,31 @@ object PiperModernUi {
                 )
             }
             is TextView -> {
+                // The Remote status banner sits on its own light/dark surface and
+                // must retain primary-contrast text instead of being demoted to
+                // the low-contrast secondary text color by its 13sp size.
+                if (name == "tvRemoteStatus") {
+                    view.setTextColor(palette.text)
+                    view.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(palette.text)
+                    return
+                }
+                if (name == "tvAppBadge") {
+                    val running = view.text?.toString() == "ĐANG CHẠY"
+                    val accentFill = ColorUtils.setAlphaComponent(
+                        palette.accent,
+                        if (PiperModernUi.isDark(view.context)) 48 else 28
+                    )
+                    val accentStroke = ColorUtils.setAlphaComponent(
+                        palette.accent,
+                        if (PiperModernUi.isDark(view.context)) 132 else 96
+                    )
+                    view.backgroundTintList = null
+                    view.background = rounded(accentFill, accentStroke, 100f, view)
+                    view.setTextColor(
+                        if (running) palette.accent else palette.secondaryText
+                    )
+                    return
+                }
                 val parentName = (view.parent as? View)?.let(::resourceName).orEmpty()
                 if (parentName.endsWith("FeatureStatus", ignoreCase = true) || parentName in setOf(
                         "qrPreviewBadgeBeta", "securityPasswordBetaBadge", "securityLinksBetaBadge"
@@ -595,7 +646,7 @@ object PiperModernUi {
     private fun preserveChildren(view: View): Boolean {
         val name = resourceName(view)
         val className = view.javaClass.name
-        return className.contains("WebView") || className.contains("PlayerView") ||
+        return name == "twoFactorList" || className.contains("WebView") || className.contains("PlayerView") ||
             className.contains("osmdroid.views.MapView")
     }
 
@@ -623,6 +674,7 @@ object PiperModernUi {
     )
 
     private val ACCENT_ROW_ICONS = setOf(
+        "infoRowIcon",
         "iconHomeWindowProfile",
         "iconHomeWindowSecurity",
         "iconHomeWindowSupport",
@@ -644,44 +696,47 @@ object PiperModernUi {
         "btnHomeWindowLogout"
     )
 
-    private val INFO_TRANSLUCENT_SURFACES = setOf(
-        "infoHealthCard",
-        "infoSectionSurface",
-        "btnCopyAllInfo"
-    )
-
     private fun isPageRoot(name: String): Boolean = name in setOf(
         "homeRoot", "fragmentHomeRoot", "infoRoot", "updateRoot", "lockRoot", "loginRoot", "signupRoot", "forgotRoot", "welcomeRoot", "permissionRoot",
         "browserRoot", "mediaRoot", "mediaGalleryRoot", "fileManagerRoot", "filePreviewRoot",
         "fakeMapRoot", "apkEditorRoot", "textEditorRoot", "piperQrRoot",
-        "accountProfileRoot", "deviceSessionsRoot", "twoFactorRoot"
+        "accountProfileRoot", "deviceSessionsRoot", "twoFactorRoot", "startupRoot",
+        "passwordSecurityRoot", "advancedAccessRoot", "piperAdbRoot", "appleMirrorRoot", "remoteRoot", "betaRoot"
     )
+
+    private fun isActivityContentRoot(view: View): Boolean =
+        (view.parent as? View)?.id == android.R.id.content
+
+    private fun isFragmentPageRoot(view: View): Boolean {
+        val parent = view.parent as? View ?: return false
+        return resourceName(parent) == "fragment_container"
+    }
 
     private fun isSettingsRow(name: String): Boolean = name in setOf(
         "layoutDeviceAdmin", "layoutFingerprint", "layoutPasswordToggle", "btnChangeLock",
-        "btnPermissions", "layoutLanguage", "layoutFont",
-        "layoutChangeBackground", "layoutResetBackground", "homeWindowProfile", "homeWindowSecurity",
+        "btnPermissions", "layoutLanguage", "layoutFont", "homeWindowProfile", "homeWindowSecurity",
         "homeWindowSupport"
     )
 
-    private fun installAmbientBackground(activity: Activity, darkFraction: Float) {
+    private fun installAuroraBackground(activity: Activity) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
-        val existing = content.findViewWithTag<PiperAmbientBackgroundView>(AMBIENT_TAG)
-        if (existing != null) {
-            existing.darkProgress = darkFraction
-            return
-        }
-        val ambient = PiperAmbientBackgroundView(activity).apply {
-            tag = AMBIENT_TAG
-            darkProgress = darkFraction
+        val decor = activity.window.decorView as? ViewGroup ?: return
+        activity.window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        content.setBackgroundColor(Color.TRANSPARENT)
+        decor.setBackgroundColor(Color.TRANSPARENT)
+        if (decor.findViewWithTag<InfoAuroraBackgroundView>(AURORA_TAG) != null) return
+        val aurora = InfoAuroraBackgroundView(activity).apply {
+            tag = AURORA_TAG
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        content.addView(
-            ambient,
+        // The animated aurora is the visible surface. Keep the DecorView itself
+        // transparent so its static window fallback cannot mute the aurora colors.
+        decor.addView(
+            aurora,
             0,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
     }
@@ -691,6 +746,7 @@ object PiperModernUi {
     fun accentColor(context: Context): Int = palette(context).accent
     fun onAccentColor(context: Context): Int = palette(context).onAccent
     fun surfaceColor(context: Context): Int = palette(context).surface
+    fun dialogSurfaceColor(context: Context): Int = dialogPalette(context).surface
     fun borderColor(context: Context): Int = palette(context).border
 
     private fun isPrimaryAction(name: String): Boolean =
@@ -720,9 +776,17 @@ object PiperModernUi {
 
     private fun palette(context: Context): Palette {
         val fraction = themeFraction(context)
+        val glassSurface = ColorUtils.blendARGB(
+            Color.WHITE,
+            Color.rgb(22, 29, 45),
+            fraction
+        )
+        // Keep light cards readable while substantially reducing dark card opacity
+        // so the animated aurora remains visible through the app surfaces.
+        val glassAlpha = (185f - 80f * fraction).toInt().coerceIn(105, 185)
         val base = Palette(
             background = ColorUtils.blendARGB(lightPalette.background, darkPalette.background, fraction),
-            surface = ColorUtils.blendARGB(lightPalette.surface, darkPalette.surface, fraction),
+            surface = ColorUtils.setAlphaComponent(glassSurface, glassAlpha),
             text = ColorUtils.blendARGB(lightPalette.text, darkPalette.text, fraction),
             secondaryText = ColorUtils.blendARGB(lightPalette.secondaryText, darkPalette.secondaryText, fraction),
             border = ColorUtils.blendARGB(lightPalette.border, darkPalette.border, fraction),
@@ -737,6 +801,8 @@ object PiperModernUi {
 
     private fun themeFraction(context: Context): Float =
         themePreviewFraction ?: if (PiperUiPreferences.isDark(context)) 1f else 0f
+
+    private fun dialogPalette(context: Context): Palette = palette(context)
 
     private val lightPalette = Palette(
         background = Color.rgb(249, 251, 252),
@@ -758,5 +824,5 @@ object PiperModernUi {
         onAccent = Color.rgb(7, 31, 48)
     )
 
-    private const val AMBIENT_TAG = "piper_modern_ambient_background"
+    private const val AURORA_TAG = "piperos_aurora_background"
 }

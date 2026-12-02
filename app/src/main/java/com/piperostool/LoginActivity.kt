@@ -21,7 +21,6 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var etPassword: EditText
     private lateinit var btnLogin: Button
     private lateinit var btnGoogle: ImageButton
-    private lateinit var btnPhone: ImageButton
     private lateinit var btnResendVerification: Button
     private lateinit var tvGoToSignUp: TextView
     private lateinit var tvForgotPassword: TextView
@@ -60,7 +59,6 @@ class LoginActivity : AppCompatActivity() {
         etPassword = findViewById(R.id.edtPassword)
         btnLogin = findViewById(R.id.btnLogin)
         btnGoogle = findViewById(R.id.btnGoogleSignIn)
-        btnPhone = findViewById(R.id.btnPhoneSignIn)
         btnResendVerification = findViewById(R.id.btnResendVerification)
         tvGoToSignUp = findViewById(R.id.tvSignUp) // Cập nhật đúng ID nút Đăng ký
         tvForgotPassword = findViewById(R.id.tvForgotPassword)
@@ -81,10 +79,6 @@ class LoginActivity : AppCompatActivity() {
 
         btnGoogle.setOnClickListener {
             NetworkAccess.requireOnline(root) { signInWithGoogle() }
-        }
-        btnPhone.setOnClickListener {
-            startActivity(Intent(this, PhoneAuthActivity::class.java))
-            overridePendingTransition(R.anim.piper_page_enter, R.anim.piper_page_exit)
         }
         btnResendVerification.setOnClickListener {
             NetworkAccess.requireOnline(root) { resendEmailVerification() }
@@ -228,7 +222,6 @@ class LoginActivity : AppCompatActivity() {
         offlineState.visibility = if (online) View.GONE else View.VISIBLE
         btnLogin.visibility = if (online) View.VISIBLE else View.GONE
         btnGoogle.visibility = if (online) View.VISIBLE else View.GONE
-        btnPhone.visibility = if (online) View.VISIBLE else View.GONE
         // Form navigation must remain available while connectivity is being
         // resolved, especially after Splash redirects an expired session.
         tvForgotPassword.visibility = View.VISIBLE
@@ -238,9 +231,8 @@ class LoginActivity : AppCompatActivity() {
     private fun setAuthButtonsEnabled(enabled: Boolean) {
         btnLogin.isEnabled = enabled
         btnGoogle.isEnabled = enabled
-        btnPhone.isEnabled = enabled
         btnResendVerification.isEnabled = enabled
-        listOf(btnLogin, btnGoogle, btnPhone, btnResendVerification).forEach {
+        listOf(btnLogin, btnGoogle, btnResendVerification).forEach {
             it.alpha = if (enabled) 1f else 0.55f
         }
     }

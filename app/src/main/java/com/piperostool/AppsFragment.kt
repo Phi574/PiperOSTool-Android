@@ -735,7 +735,7 @@ class AppsFragment : Fragment() {
             }
         }
 
-        PiperModernUi.apply(dialogView)
+        PiperModernUi.applyDialog(dialogView)
 
         bottomSheetDialog.window?.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         bottomSheetDialog.window?.setDimAmount(0.6f)
@@ -823,7 +823,7 @@ class AppsFragment : Fragment() {
             forceAccessEnabled -> "Đang bật chế độ mở bằng PiperOS ADB."
             else -> "Mở Activity bằng Android hoặc tạo lối tắt."
         }
-        PiperModernUi.apply(dialogView)
+        PiperModernUi.applyDialog(dialogView)
 
         // Sự kiện: Bấm Nút Trái (Ép Khởi Chạy)
         btnActionLaunch.setOnClickListener {

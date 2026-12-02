@@ -213,7 +213,6 @@ object AuthSocialProfile {
         }
         val name = user.displayName?.takeIf(String::isNotBlank)
             ?: suggestedName?.trim()?.takeIf(String::isNotBlank)
-            ?: user.phoneNumber
             ?: activity.getString(R.string.auth_default_display_name)
         val profile = UserProfileChangeRequest.Builder().setDisplayName(name).build()
         user.updateProfile(profile).addOnCompleteListener(activity) {
@@ -223,7 +222,6 @@ object AuthSocialProfile {
                 "createdAt" to System.currentTimeMillis()
             )
             user.email?.let { fields["email"] = it }
-            user.phoneNumber?.let { fields["phoneNumber"] = it }
             FirebaseFirestore.getInstance().collection("users").document(user.uid)
                 .set(fields, SetOptions.merge())
                 .addOnCompleteListener(activity) { onComplete() }

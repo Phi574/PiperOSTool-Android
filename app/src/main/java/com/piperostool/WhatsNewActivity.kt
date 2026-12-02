@@ -7,16 +7,17 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -25,9 +26,16 @@ class WhatsNewActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
     private lateinit var releaseScroll: ScrollView
     private lateinit var historyContainer: LinearLayout
-    private lateinit var filters: MaterialButtonToggleGroup
+    private lateinit var filters: FrameLayout
+    private lateinit var filterIndicator: View
+    private lateinit var filterOptions: LinearLayout
     private var releases = emptyList<WhatsNewRelease>()
-    private val filterIds = mutableMapOf<AppUpdateRepository.Channel?, Int>()
+    private val filterChannels = listOf(
+        null,
+        AppUpdateRepository.Channel.PREVIEW,
+        AppUpdateRepository.Channel.BETA,
+        AppUpdateRepository.Channel.STABLE
+    )
     private var selectedChannel: AppUpdateRepository.Channel? = null
     private var renderedThemeKey: String? = null
 
@@ -106,7 +114,6 @@ class WhatsNewActivity : AppCompatActivity() {
     private fun render() {
         val previousScrollY = if (::releaseScroll.isInitialized) releaseScroll.scrollY else 0
         content.removeAllViews()
-        filterIds.clear()
         val current = AppVersion.name(this)
         val currentRelease = WhatsNewCatalog.currentRelease(releases, current)
 
@@ -122,25 +129,14 @@ class WhatsNewActivity : AppCompatActivity() {
         content.addView(label("Lịch sử phiên bản", 18f, true).apply {
             setTextColor(PiperModernUi.textColor(this@WhatsNewActivity))
         }, margin(bottom = 8))
-        filters = MaterialButtonToggleGroup(this).apply {
-            isSingleSelection = true
-            isSelectionRequired = true
-            setPadding(0, 0, 0, dp(4))
-        }
-        addFilter("Tất cả", null)
-        addFilter("Preview", AppUpdateRepository.Channel.PREVIEW)
-        addFilter("Beta", AppUpdateRepository.Channel.BETA)
-        addFilter("Stable", AppUpdateRepository.Channel.STABLE)
-        content.addView(filters, margin(bottom = 10))
+        filters = buildFilterSelector()
+        content.addView(
+            filters,
+            LinearLayout.LayoutParams(-1, dp(72)).apply { bottomMargin = dp(10) }
+        )
         historyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(historyContainer)
-        filters.check(filterIds[selectedChannel] ?: filterIds[null]!!)
-        filters.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) {
-                selectedChannel = filterIds.entries.firstOrNull { it.value == checkedId }?.key
-                renderHistory(WhatsNewCatalog.currentRelease(releases, current))
-            }
-        }
+        updateFilterSelector(animate = false)
         renderHistory(currentRelease)
         renderedThemeKey = themeKey()
         releaseScroll.post {
@@ -149,20 +145,98 @@ class WhatsNewActivity : AppCompatActivity() {
         }
     }
 
-    private fun addFilter(title: String, channel: AppUpdateRepository.Channel?) {
-        val button = MaterialButton(this).apply {
-            id = View.generateViewId()
-            text = title
-            isCheckable = true
-            isAllCaps = false
-            textSize = 12f
-            minHeight = dp(40)
-            insetTop = 0
-            insetBottom = 0
-            setPadding(dp(10), 0, dp(10), 0)
+    private fun buildFilterSelector(): FrameLayout {
+        val frame = FrameLayout(this).apply {
+            setPadding(0, 0, 0, 0)
+            clipChildren = false
+            clipToPadding = false
+            setTag(R.id.piper_preserve_modern_colors, true)
         }
-        filterIds[channel] = button.id
-        filters.addView(button, LinearLayout.LayoutParams(0, dp(42), 1f))
+        filterIndicator = View(this).apply {
+            setTag(R.id.piper_preserve_modern_colors, true)
+        }
+        frame.addView(
+            filterIndicator,
+            FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.START)
+        )
+        filterOptions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setTag(R.id.piper_preserve_modern_colors, true)
+        }
+        val titles = listOf("Tất cả", "Preview", "Beta", "Stable")
+        titles.forEachIndexed { index, title ->
+            filterOptions.addView(TextView(this).apply {
+                text = title
+                textSize = 15f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                isClickable = true
+                isFocusable = true
+                setTag(R.id.piper_preserve_modern_colors, true)
+                setOnClickListener { selectFilter(filterChannels[index]) }
+            }, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        frame.addView(
+            filterOptions,
+            FrameLayout.LayoutParams(-1, -1)
+        )
+        frame.minimumHeight = dp(72)
+        return frame
+    }
+
+    private fun selectFilter(channel: AppUpdateRepository.Channel?) {
+        if (selectedChannel == channel) return
+        selectedChannel = channel
+        updateFilterSelector(animate = true)
+        renderHistory(WhatsNewCatalog.currentRelease(releases, AppVersion.name(this)))
+    }
+
+    private fun updateFilterSelector(animate: Boolean) {
+        if (!::filters.isInitialized) return
+        val accent = PiperModernUi.accentColor(this)
+        val surface = PiperModernUi.surfaceColor(this)
+        val secondary = PiperModernUi.secondaryTextColor(this)
+        val selectedIndex = filterChannels.indexOf(selectedChannel).coerceAtLeast(0)
+        filters.background = pillDrawable(ColorUtils.blendARGB(surface, accent, 0.045f)).also {
+            it.setStroke(dp(1), ColorUtils.setAlphaComponent(accent, 34))
+        }
+        filterIndicator.background = pillDrawable(surface).also {
+            it.setStroke(dp(1), ColorUtils.setAlphaComponent(accent, 50))
+        }
+        for (index in 0 until filterOptions.childCount) {
+            val option = filterOptions.getChildAt(index) as? TextView ?: continue
+            val selected = index == selectedIndex
+            option.setTextColor(if (selected) accent else secondary)
+            option.setTypeface(option.typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            option.isSelected = selected
+        }
+        filters.post {
+            if (isFinishing || isDestroyed || filterOptions.width <= 0) return@post
+            val selected = filterOptions.getChildAt(selectedIndex) ?: return@post
+            val inset = dp(3)
+            val width = selected.width - inset * 2
+            val height = selected.height - inset * 2
+            if (width <= 0 || height <= 0) return@post
+            filterIndicator.layoutParams = (filterIndicator.layoutParams as FrameLayout.LayoutParams).apply {
+                this.width = width
+                this.height = height
+                gravity = Gravity.TOP or Gravity.START
+                leftMargin = filterOptions.paddingLeft + inset
+                topMargin = filterOptions.paddingTop + inset
+            }
+            val targetX = (selected.left - filterOptions.paddingLeft).toFloat()
+            if (animate) {
+                filterIndicator.animate().cancel()
+                filterIndicator.animate()
+                    .translationX(targetX)
+                    .setDuration(280L)
+                    .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                    .start()
+            } else {
+                filterIndicator.translationX = targetX
+            }
+        }
     }
 
     private fun renderHistory(currentRelease: WhatsNewRelease?) {

@@ -1,7 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.PiperOSTool" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/piper_window_background</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@style/PiperActivityAnimations</item>
         <!-- Primary brand color. -->
         <item name="colorPrimary">#FB8D8D</item>
@@ -19,7 +19,7 @@
         <item name="imageButtonStyle">@style/PiperContainedImageButton</item>
     </style>
     <style name="Theme.PiperOSTool.AppCompat.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/piper_window_background</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@style/PiperActivityAnimations</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="fontFamily">sans-serif</item>
@@ -27,7 +27,7 @@
         <item name="imageButtonStyle">@style/PiperContainedImageButton</item>
     </style>
     <style name="Theme.PiperOSTool.AppCompat.Light.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="android:windowBackground">@color/piper_window_background</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@style/PiperActivityAnimations</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="fontFamily">sans-serif</item>

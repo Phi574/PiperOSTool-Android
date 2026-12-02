@@ -109,7 +109,7 @@ object PiperActionSheet {
             isAllCaps = false
             setOnClickListener { dialog.dismiss() }
         }, LinearLayout.LayoutParams(-1, dp(context, 48)).apply { topMargin = dp(context, 10) })
-        PiperModernUi.apply(root)
+        PiperModernUi.applyDialog(root)
         PiperAutoFont.watch(root)
         val panel = MaterialCardView(android.view.ContextThemeWrapper(context, R.style.Theme_PiperOSTool)).apply {
             radius = dp(context, 24).toFloat()
@@ -120,7 +120,7 @@ object PiperActionSheet {
         dialog.setContentView(panel, ViewGroup.LayoutParams(-1, -1))
         dialog.setCanceledOnTouchOutside(false)
         dialog.setOnShowListener {
-            panel.setCardBackgroundColor(PiperModernUi.surfaceColor(context))
+            panel.setCardBackgroundColor(PiperModernUi.dialogSurfaceColor(context))
             panel.strokeColor = PiperModernUi.borderColor(context)
             panel.strokeWidth = dp(context, 1)
             dialog.window?.apply {
@@ -166,7 +166,7 @@ object PiperActionSheet {
                 1f
             )
         )
-        PiperModernUi.apply(content)
+        PiperModernUi.applyDialog(content)
         // This action-sheet path had no font watcher, unlike the other selectors.
         PiperAutoFont.watch(content)
         setSheetContent(dialog, content)
@@ -222,7 +222,7 @@ object PiperActionSheet {
         }
         actions.addView(applyButton)
         root.addView(actions)
-        PiperModernUi.apply(root)
+        PiperModernUi.applyDialog(root)
         applyButton.backgroundTintList = ColorStateList.valueOf(PiperModernUi.accentColor(context))
         applyButton.setTextColor(Color.WHITE)
         setSheetContent(dialog, root)
@@ -310,7 +310,7 @@ object PiperActionSheet {
                 setIconResource(R.drawable.ic_browser_add)
                 iconTint = ColorStateList.valueOf(PiperModernUi.accentColor(context))
                 setTextColor(PiperModernUi.textColor(context))
-                backgroundTintList = ColorStateList.valueOf(PiperModernUi.surfaceColor(context))
+                backgroundTintList = ColorStateList.valueOf(PiperModernUi.dialogSurfaceColor(context))
                 strokeColor = ColorStateList.valueOf(PiperModernUi.borderColor(context))
                 strokeWidth = dp(context, 1)
                 cornerRadius = dp(context, 8)
@@ -324,7 +324,7 @@ object PiperActionSheet {
             ).apply { topMargin = dp(context, 4) })
         }
 
-        PiperModernUi.apply(root)
+        PiperModernUi.applyDialog(root)
         PiperAutoFont.watch(root)
         setSheetContent(dialog, root)
         styleBottomSheet(dialog, context)
@@ -354,7 +354,7 @@ object PiperActionSheet {
 
     private fun sheetItemBackground(context: Context) = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        setColor(PiperModernUi.surfaceColor(context))
+        setColor(PiperModernUi.dialogSurfaceColor(context))
         cornerRadius = dp(context, 8).toFloat()
         setStroke(dp(context, 1), PiperModernUi.borderColor(context))
     }
@@ -379,7 +379,7 @@ object PiperActionSheet {
             dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.background =
                 GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    setColor(PiperModernUi.surfaceColor(context))
+                    setColor(PiperModernUi.dialogSurfaceColor(context))
                     cornerRadii = floatArrayOf(
                         dp(context, 8).toFloat(), dp(context, 8).toFloat(),
                         dp(context, 8).toFloat(), dp(context, 8).toFloat(),
@@ -408,7 +408,7 @@ object PiperActionSheet {
             isFocusable = true
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                setColor(PiperModernUi.surfaceColor(context))
+                setColor(PiperModernUi.dialogSurfaceColor(context))
                 cornerRadius = dp(context, 8).toFloat()
                 setStroke(dp(context, 1), PiperModernUi.borderColor(context))
             }
@@ -418,7 +418,7 @@ object PiperActionSheet {
             ).apply { bottomMargin = dp(context, 8) }
             if (action.accentIconLayout) {
                 val accent = PiperModernUi.accentColor(context)
-                val surface = PiperModernUi.surfaceColor(context)
+                val surface = PiperModernUi.dialogSurfaceColor(context)
                 val paleAccent = ColorUtils.blendARGB(
                     surface,
                     accent,

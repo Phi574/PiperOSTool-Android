@@ -23,6 +23,13 @@ is `https://android.googlesource.com/platform/external/conscrypt/`. Both are
 licensed under Apache License 2.0; see
 `third_party/android-apksig/LICENSE`.
 
+## Macintosh Skeletal Filled font
+
+`app/src/main/res/font/macintosh_skeletal_filled.otf` is from the
+user-provided Macintosh Skeletal Filled font archive. Its letterforms derive
+from Apple's Macintosh Skeletal font. The archive's license limits use to
+personal, non-commercial purposes; see `third_party/macintosh-skeletal/LICENSE`.
+
 ## LiquidGlass for Android
 
 Historical component used in earlier PiperOS Tool releases; it is not included

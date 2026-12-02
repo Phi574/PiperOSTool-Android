@@ -108,25 +108,13 @@ object AccountDataScope {
         }
         if (uid != null) {
             migratedPreferenceNames.forEach { preferences(app, it) }
-            migrateLegacyFile(app, "custom_bg.jpg", file(app, "appearance", "custom_bg.jpg"))
         }
-    }
-
-    private fun migrateLegacyFile(context: Context, legacyName: String, target: File) {
-        val migration = context.getSharedPreferences(MIGRATION_PREFS, Context.MODE_PRIVATE)
-        val marker = "migrated_file_$legacyName"
-        if (migration.getBoolean(marker, false)) return
-        synchronized(this) {
-            if (migration.getBoolean(marker, false)) return
-            val legacy = File(context.filesDir, legacyName)
-            if (legacy.isFile && !target.exists()) {
-                target.parentFile?.mkdirs()
-                if (!legacy.renameTo(target)) {
-                    legacy.copyTo(target, overwrite = false)
-                    legacy.delete()
-                }
-            }
-            migration.edit().putBoolean(marker, true).commit()
+        // Remove wallpaper data left by versions that exposed a custom app background.
+        preferences(app, "PiperPrefs").edit().remove("has_custom_bg").commit()
+        file(app, "appearance", "custom_bg.jpg").delete()
+        File(app.filesDir, "custom_bg.jpg").delete()
+        File(app.filesDir, "accounts").listFiles().orEmpty().forEach { accountDirectory ->
+            File(accountDirectory, "appearance/custom_bg.jpg").delete()
         }
     }
 

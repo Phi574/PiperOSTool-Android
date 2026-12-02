@@ -5,7 +5,7 @@
     android:id="@+id/browserRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FF0A0D10">
+    android:background="@android:color/transparent">
 
     <TextView
         android:id="@+id/browserPageTitle"
@@ -31,7 +31,7 @@
         android:id="@+id/browserContent"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="#FF0A0D10"
+        android:background="@android:color/transparent"
         app:layout_constraintBottom_toTopOf="@id/browserBottomPanel"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"

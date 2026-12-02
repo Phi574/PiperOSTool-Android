@@ -1,23 +1,17 @@
 package com.piperostool
 
-import android.content.Intent
-import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.PhoneAuthProvider
-import kotlinx.coroutines.launch
 
 class LinkedAccountsActivity : AppCompatActivity() {
     private val auth by lazy { FirebaseAuth.getInstance() }
@@ -26,16 +20,8 @@ class LinkedAccountsActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var emailStatus: TextView
     private lateinit var googleStatus: TextView
-    private lateinit var phoneStatus: TextView
     private lateinit var googleButton: MaterialButton
-    private lateinit var phoneButton: MaterialButton
-    private lateinit var unlinkButton: MaterialButton
     private var busy = false
-
-    private val phoneLinkLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) showStatus(getString(R.string.linked_accounts_done))
-        refreshProviders()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,7 +50,7 @@ class LinkedAccountsActivity : AppCompatActivity() {
         content.addView(TextView(this).apply {
             text = getString(R.string.linked_accounts_title)
             textSize = 24f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTypeface(typeface, Typeface.BOLD)
             setTextColor(PiperModernUi.textColor(this@LinkedAccountsActivity))
         })
         content.addView(TextView(this).apply {
@@ -75,13 +61,12 @@ class LinkedAccountsActivity : AppCompatActivity() {
         })
         accountText = TextView(this).apply {
             textSize = 14f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTypeface(typeface, Typeface.BOLD)
             setTextColor(PiperModernUi.textColor(this@LinkedAccountsActivity))
         }
         content.addView(accountText)
         content.addView(providerCard(R.string.linked_accounts_password).also { emailStatus = it.second }.first)
         content.addView(providerCard(R.string.linked_accounts_google).also { googleStatus = it.second }.first)
-        content.addView(providerCard(R.string.linked_accounts_phone).also { phoneStatus = it.second }.first)
         status = TextView(this).apply {
             textSize = 13f
             setTextColor(PiperModernUi.secondaryTextColor(this@LinkedAccountsActivity))
@@ -89,13 +74,7 @@ class LinkedAccountsActivity : AppCompatActivity() {
         }
         content.addView(status)
         googleButton = button(R.string.linked_accounts_link_google) { linkGoogle() }
-        phoneButton = button(R.string.linked_accounts_link_phone) {
-            phoneLinkLauncher.launch(Intent(this, PhoneAuthActivity::class.java).putExtra(PhoneAuthActivity.EXTRA_LINK_TO_CURRENT_USER, true))
-        }
-        unlinkButton = button(R.string.linked_accounts_unlink_phone) { confirmUnlinkPhone() }
         content.addView(googleButton, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
-        content.addView(phoneButton, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
-        content.addView(unlinkButton, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
         scroll.fitsSystemWindows = true
         return scroll
     }
@@ -116,7 +95,10 @@ class LinkedAccountsActivity : AppCompatActivity() {
                     textSize = 14f
                     setTextColor(PiperModernUi.textColor(this@LinkedAccountsActivity))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                state = TextView(context).apply { textSize = 12f; setTypeface(typeface, android.graphics.Typeface.BOLD) }
+                state = TextView(context).apply {
+                    textSize = 12f
+                    setTypeface(typeface, Typeface.BOLD)
+                }
                 addView(state)
             }
             addView(row)
@@ -135,20 +117,15 @@ class LinkedAccountsActivity : AppCompatActivity() {
         val user = auth.currentUser
         if (user == null) {
             accountText.text = getString(R.string.linked_accounts_no_user)
-            googleButton.isEnabled = false; phoneButton.isEnabled = false; unlinkButton.isEnabled = false
+            googleButton.isEnabled = false
             return
         }
-        accountText.text = getString(R.string.linked_accounts_current_email, user.email ?: user.phoneNumber ?: user.uid)
+        accountText.text = getString(R.string.linked_accounts_current_email, user.email ?: user.uid)
         setStatus(emailStatus, user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID })
-        setStatus(googleStatus, user.providerData.any { it.providerId == "google.com" })
-        setStatus(phoneStatus, user.providerData.any { it.providerId == PhoneAuthProvider.PROVIDER_ID })
         val hasGoogle = user.providerData.any { it.providerId == "google.com" }
-        val hasPhone = user.providerData.any { it.providerId == PhoneAuthProvider.PROVIDER_ID }
-        val hasOtherMethod = user.providerData.any { it.providerId != PhoneAuthProvider.PROVIDER_ID }
+        setStatus(googleStatus, hasGoogle)
         googleButton.isEnabled = !busy && !hasGoogle
-        phoneButton.isEnabled = !busy && !hasPhone
-        unlinkButton.isEnabled = !busy && hasPhone && hasOtherMethod
-        unlinkButton.alpha = if (unlinkButton.isEnabled) 1f else 0.5f
+        googleButton.alpha = if (googleButton.isEnabled) 1f else 0.5f
     }
 
     private fun setStatus(view: TextView, linked: Boolean) {
@@ -174,29 +151,6 @@ class LinkedAccountsActivity : AppCompatActivity() {
         )
     }
 
-    private fun confirmUnlinkPhone() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.linked_accounts_phone_confirm_title)
-            .setMessage(R.string.linked_accounts_phone_confirm_message)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.linked_accounts_unlink_phone) { _, _ -> unlinkPhone() }
-            .show()
-    }
-
-    private fun unlinkPhone() {
-        val user = auth.currentUser ?: return showStatus(getString(R.string.linked_accounts_no_user))
-        if (user.providerData.none { it.providerId != PhoneAuthProvider.PROVIDER_ID }) {
-            showStatus(getString(R.string.linked_accounts_last_method)); return
-        }
-        busy = true; refreshProviders()
-        user.unlink(PhoneAuthProvider.PROVIDER_ID).addOnCompleteListener(this) { task ->
-            busy = false
-            if (task.isSuccessful) showStatus(getString(R.string.linked_accounts_done))
-            else showStatus(linkError(task.exception ?: IllegalStateException()))
-            refreshProviders()
-        }
-    }
-
     private fun linkError(error: Exception): String = when {
         (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode == "ERROR_CREDENTIAL_ALREADY_IN_USE" -> getString(R.string.linked_accounts_linked_elsewhere)
         (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode == "ERROR_REQUIRES_RECENT_LOGIN" -> getString(R.string.linked_accounts_recent_login)
@@ -205,7 +159,10 @@ class LinkedAccountsActivity : AppCompatActivity() {
     }
 
     private fun showStatus(message: String) {
-        if (!::status.isInitialized) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); return }
+        if (!::status.isInitialized) {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return
+        }
         status.text = message
     }
 

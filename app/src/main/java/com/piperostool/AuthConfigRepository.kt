@@ -44,8 +44,7 @@ object AuthConfigRepository {
         "login" to "login_screen.json",
         "signup" to "activity_signup.json",
         "lock_screen" to "activity_lock_screen.json",
-        "forgot_password" to "activity_forgotpassword.json",
-        "phone_auth" to "activity_phone_auth.json"
+        "forgot_password" to "activity_forgotpassword.json"
     )
 
     suspend fun loadManifest(context: Context): AuthConfig = withContext(Dispatchers.IO) {
@@ -171,8 +170,9 @@ object AuthConfigRepository {
                 val item = array.optJSONObject(index)
                     ?: throw IOException("Phần tử screens[$index] không hợp lệ.")
                 val id = item.optString("id")
+                // Ignore screens this client no longer supports so older remote manifests remain usable.
                 val allowedFile = allowedFiles[id]
-                    ?: throw IOException("ID màn hình không được hỗ trợ: $id")
+                    ?: continue
                 require(item.optString("file") == allowedFile) {
                     "Tên file không hợp lệ cho màn hình $id."
                 }

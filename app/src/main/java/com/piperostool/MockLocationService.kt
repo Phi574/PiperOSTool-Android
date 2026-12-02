@@ -36,6 +36,7 @@ class MockLocationService : Service() {
         val arrived: Boolean = false,
         val progress: Double = 0.0,
         val point: RoutePoint? = null,
+        val mode: MockScenarioMode? = null,
         val error: String? = null
     )
 
@@ -194,7 +195,8 @@ class MockLocationService : Service() {
             paused = paused,
             arrived = arrived,
             progress = calculateProgress(),
-            point = lastPoint
+            point = lastPoint,
+            mode = loaded.mode
         )
         if (!paused) acquireWakeLock()
         saveCheckpoint(force = true)
@@ -276,7 +278,8 @@ class MockLocationService : Service() {
             paused = paused,
             arrived = arrived,
             progress = progress,
-            point = position.point
+            point = position.point,
+            mode = active.mode
         )
         sendStateBroadcast()
         saveCheckpoint()
@@ -297,7 +300,8 @@ class MockLocationService : Service() {
             running = true,
             paused = paused,
             arrived = arrived,
-            point = lastPoint
+            point = lastPoint,
+            mode = scenario?.mode
         )
         sendStateBroadcast()
     }
@@ -324,10 +328,7 @@ class MockLocationService : Service() {
                 activeMockProviders += provider
             }
         }
-        check(
-            LocationManager.GPS_PROVIDER in activeMockProviders &&
-                LocationManager.NETWORK_PROVIDER in activeMockProviders
-        ) {
+        check(activeMockProviders.isNotEmpty()) {
             "Required mock providers are unavailable"
         }
         providersReady = activeMockProviders.isNotEmpty()
