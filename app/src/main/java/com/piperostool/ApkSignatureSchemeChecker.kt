@@ -22,7 +22,8 @@ internal data class ApkSignatureSchemes(
 internal data class ApkSignatureSchemeResult(
     val version: Int,
     val verified: Boolean,
-    val signerSha256: Set<String>
+    val signerSha256: Set<String>,
+    val signerLineageSha256: Map<String, Set<String>> = emptyMap()
 )
 
 internal object ApkSignatureSchemeChecker {
@@ -31,7 +32,8 @@ internal object ApkSignatureSchemeChecker {
         val minApi: Int,
         val maxApi: Int,
         val isVerified: (ApkVerifier.Result) -> Boolean,
-        val certificates: (ApkVerifier.Result) -> List<java.security.cert.X509Certificate>
+        val certificates: (ApkVerifier.Result) -> List<java.security.cert.X509Certificate>,
+        val signerLineages: (ApkVerifier.Result) -> Map<String, Set<String>> = { emptyMap() }
     )
 
     private val schemeSpecs = listOf(
@@ -48,7 +50,8 @@ internal object ApkSignatureSchemeChecker {
                 result.v32SchemeSigner?.let { signer ->
                     listOf(signer.classicalSignerInfo.certificate, signer.pqcSignerInfo.certificate)
                 }.orEmpty()
-            }
+            },
+            ::v32SignerLineages
         )
     )
 
@@ -64,12 +67,25 @@ internal object ApkSignatureSchemeChecker {
                     .verify()
             }.getOrNull()
             val certs = result?.let(spec.certificates).orEmpty()
+            val signerLineages = result?.let(spec.signerLineages).orEmpty()
             ApkSignatureSchemeResult(
                 version = spec.version,
                 verified = result?.let { it.isVerified && spec.isVerified(it) } == true && certs.isNotEmpty(),
-                signerSha256 = certs.mapTo(mutableSetOf()) { sha256(it.encoded) }
+                signerSha256 = certs.mapTo(mutableSetOf()) { sha256(it.encoded) },
+                signerLineageSha256 = signerLineages
             )
         }
+
+    private fun v32SignerLineages(result: ApkVerifier.Result): Map<String, Set<String>> {
+        val hybridSigner = result.v32SchemeSigner ?: return emptyMap()
+        return listOf(hybridSigner.classicalSignerInfo, hybridSigner.pqcSignerInfo).associate { signer ->
+            val signerHash = sha256(signer.certificate.encoded)
+            val lineage = signer.signingCertificateLineage?.certificatesInLineage
+                ?.mapTo(mutableSetOf()) { certificate -> sha256(certificate.encoded) }
+                .orEmpty()
+            signerHash to lineage
+        }
+    }
 
     fun verifyRequired(apk: File): List<ApkSignatureSchemeResult> {
         if (!apk.isFile) throw IOException("Không tìm thấy APK để kiểm tra chữ ký")

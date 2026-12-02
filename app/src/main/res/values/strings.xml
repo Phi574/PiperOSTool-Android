@@ -815,6 +815,12 @@
     <string name="update_notifications_prompt_later">Để sau</string>
     <string name="update_refresh_description">Kiểm tra bản cập nhật ngay</string>
     <string name="update_refresh_loading_description">Đang kiểm tra bản cập nhật</string>
+    <string name="update_reinstall_current">Tải lại phiên bản hiện tại</string>
+    <string name="update_reinstall_title">Tải lại phiên bản %1$s?</string>
+    <string name="update_reinstall_message">PiperOS sẽ tải APK mới từ GitHub thay cho tệp đã lưu, rồi kiểm tra chữ ký và phiên bản trước khi mở trình cài đặt. Dùng mục này nếu APK của phiên bản hiện tại đã được vá trên GitHub.</string>
+    <string name="update_reinstall_action">Tải lại</string>
+    <string name="update_reinstall_fetching">Đang lấy thông tin APK mới nhất từ GitHub…</string>
+    <string name="update_reinstall_failed">Không thể tải lại APK phiên bản hiện tại.</string>
     <string name="update_delete_download">Xóa APK đã tải xuống</string>
     <string name="apps_screen_title">Ứng dụng &amp; APK</string>
     <string name="apps_screen_summary">Quản lý ứng dụng đã cài và tệp APK.</string>

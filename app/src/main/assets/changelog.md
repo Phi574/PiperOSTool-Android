@@ -1,6 +1,10 @@
 # Changelog
 
 ## 3.9.7.PRE — Bản xem trước
+- Sửa xác minh chữ ký cập nhật trên Android 17: kiểm tra lineage V3.2 classical và ML-DSA riêng, đồng thời vẫn buộc chúng nối với lineage signer chính của ứng dụng.
+- Thêm mục tải lại APK phiên bản hiện tại từ GitHub, xóa bản lưu cũ và cho phép cài đè sau khi xác minh.
+- Nâng versionCode bản vá lên 118 để người dùng 3.9.6.PRE và bản 3.9.7.PRE code 117 có thể cài phiên bản đã vá.
+- Nếu bản 3.9.6.PRE trên Android 17 vẫn báo lineage mismatch trong updater cũ, cài APK này thủ công một lần; các lần cập nhật sau sẽ dùng bộ kiểm tra đã sửa.
 - Cải tiến PiperOS Fake Map GPS: xác nhận trước khi chuyển khỏi tác vụ đang chạy, hiện tuyến dự kiến ngay, giới hạn 5 điểm qua và thêm lớp bản đồ Bình thường/Vệ tinh/Địa hình.
 - Dùng Android Fused Location độ chính xác cao cho nút lấy vị trí hiện tại; tăng khả năng tương thích đầu ra mock GPS/Network/Fused cho ứng dụng nhận vị trí mô phỏng.
 - Cập nhật giao diện Home và Thông tin với nền Aurora, thẻ liên hệ và biểu tượng mới; đồng bộ màu chủ đề, màu nhấn và cửa sổ nổi.

@@ -28,7 +28,8 @@ internal data class AppRelease(
     val published: String,
     val assetUrl: String?,
     val assetSize: Long,
-    val assetDigest: String?
+    val assetDigest: String?,
+    val allowSameVersionInstall: Boolean = false
 )
 
 internal object AppUpdateRepository {
@@ -334,9 +335,26 @@ internal object AppUpdateRepository {
             ?.map { sha256(it.encoded) }
             ?.toSet()
             .orEmpty() + downloadedSigners
-        val schemeSigners = checkedSchemes.flatMap { it.signerSha256 }.toSet()
-        if (schemeSigners.isEmpty() || !trustedLineage.containsAll(schemeSigners))
+        // V3.2 hybrid certificates have separate classical/PQC rotation lineages;
+        // they are not members of the primary V1–V3.1 signer lineage.
+        val primarySchemeSigners = checkedSchemes
+            .filterNot { it.version == 32 }
+            .flatMap { it.signerSha256 }
+            .toSet()
+        if (primarySchemeSigners.isEmpty() || !trustedLineage.containsAll(primarySchemeSigners))
             throw IOException("Chứng chỉ của một scheme chữ ký không nằm trong signer/lineage đáng tin cậy")
+        checkedSchemes.firstOrNull { it.version == 32 }?.let { hybridScheme ->
+            val signerLineages = hybridScheme.signerLineageSha256
+            val validHybridLineages = hybridScheme.signerSha256.isNotEmpty() &&
+                signerLineages.keys == hybridScheme.signerSha256 &&
+                hybridScheme.signerSha256.all { signer ->
+                    val lineageCertificates = signerLineages[signer].orEmpty()
+                    lineageCertificates.lastOrNull() == signer &&
+                        lineageCertificates.any { it in trustedLineage }
+                }
+            if (!validHybridLineages)
+                throw IOException("Lineage của signer V3.2 không khớp với signer/lineage ứng dụng đáng tin cậy")
+        }
         val trustedRotation = currentSigners.size == 1 && downloadedSigners.size == 1 &&
             lineage != null &&
             lineage.certificatesInLineage.any { sha256(it.encoded) == currentSigners.single() } &&
@@ -345,7 +363,7 @@ internal object AppUpdateRepository {
             throw IOException("Chứng chỉ ký hoặc lineage không khớp với bản đang cài. Bản debug và APK dùng khóa khác không thể cập nhật đè.")
         if (archive.longVersionCode < installed.longVersionCode)
             throw IOException("Mã phiên bản APK (${archive.longVersionCode}) thấp hơn bản đang cài (${installed.longVersionCode})")
-        if (archive.longVersionCode == installed.longVersionCode) {
+        if (archive.longVersionCode == installed.longVersionCode && !release.allowSameVersionInstall) {
             val installedVersion = version(installed.versionName.orEmpty())
             val downloadedVersion = version(archive.versionName.orEmpty())
             if (installedVersion == null || downloadedVersion == null || downloadedVersion <= installedVersion) {
@@ -366,6 +384,16 @@ internal object AppUpdateRepository {
         val partial = File(file.parentFile, "${file.name}.part")
         val partialDeleted = !partial.exists() || partial.delete()
         return (!file.exists() || file.delete()) && partialDeleted
+    }
+
+    fun deleteDownloadedApksForTag(context: Context, tag: String): Boolean {
+        val safeTag = tag.replace(Regex("[^A-Za-z0-9._-]"), "_").take(48)
+        val directory = File(context.filesDir, "app-update")
+        val cached = directory.listFiles()?.filter { file ->
+            file.name.startsWith("PiperOS-Tool-$safeTag-") &&
+                (file.name.endsWith(".apk", ignoreCase = true) || file.name.endsWith(".apk.part", ignoreCase = true))
+        }.orEmpty()
+        return cached.all { !it.exists() || it.delete() }
     }
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")

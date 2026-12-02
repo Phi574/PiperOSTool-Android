@@ -31,6 +31,7 @@ internal object AppUpdateDownload {
     const val KEY_PERCENT = "download_percent"
     const val KEY_APK_PATH = "download_apk_path"
     const val KEY_ERROR = "download_error"
+    const val KEY_ALLOW_SAME_VERSION = "allow_same_version_install"
     const val TAG_PREFIX = "piperos_release_"
     private const val CHANNEL_ID = "piperos_update_download"
     internal const val NOTIFICATION_ID = 379
@@ -44,6 +45,7 @@ internal object AppUpdateDownload {
             .putString("asset_url", release.assetUrl)
             .putLong("asset_size", release.assetSize)
             .putString("asset_digest", release.assetDigest)
+            .putBoolean(KEY_ALLOW_SAME_VERSION, release.allowSameVersionInstall)
             .build()
         val request = OneTimeWorkRequestBuilder<AppUpdateDownloadWorker>()
             .setInputData(input)
@@ -108,7 +110,8 @@ internal class AppUpdateDownloadWorker(
             published = inputData.getString("published").orEmpty(),
             assetUrl = inputData.getString("asset_url"),
             assetSize = inputData.getLong("asset_size", 0L),
-            assetDigest = inputData.getString("asset_digest")
+            assetDigest = inputData.getString("asset_digest"),
+            allowSameVersionInstall = inputData.getBoolean(AppUpdateDownload.KEY_ALLOW_SAME_VERSION, false)
         )
         return try {
             publishDownloadState(tag, 0)
@@ -140,6 +143,7 @@ internal class AppUpdateDownloadWorker(
             Result.success(Data.Builder()
                 .putString(AppUpdateDownload.KEY_TAG, tag)
                 .putString(AppUpdateDownload.KEY_APK_PATH, file.absolutePath)
+                .putBoolean(AppUpdateDownload.KEY_ALLOW_SAME_VERSION, release.allowSameVersionInstall)
                 .build())
         } catch (cancelled: CancellationException) {
             throw cancelled

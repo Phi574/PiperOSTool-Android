@@ -813,6 +813,12 @@
     <string name="update_notifications_prompt_later">Later</string>
     <string name="update_refresh_description">Check for updates now</string>
     <string name="update_refresh_loading_description">Checking for updates</string>
+    <string name="update_reinstall_current">Redownload current version</string>
+    <string name="update_reinstall_title">Redownload version %1$s?</string>
+    <string name="update_reinstall_message">PiperOS will fetch a fresh APK from GitHub instead of using the saved file, then verify its signature and version before opening the installer. Use this if the current release APK has been fixed on GitHub.</string>
+    <string name="update_reinstall_action">Redownload</string>
+    <string name="update_reinstall_fetching">Fetching the latest APK details from GitHub…</string>
+    <string name="update_reinstall_failed">Could not redownload the current version APK.</string>
     <string name="update_delete_download">Delete downloaded APK</string>
     <string name="apps_screen_title">Apps &amp; APKs</string>
     <string name="apps_screen_summary">Manage installed apps and APK files.</string>

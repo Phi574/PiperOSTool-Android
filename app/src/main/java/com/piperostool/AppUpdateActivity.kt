@@ -52,6 +52,7 @@ class AppUpdateActivity : AppCompatActivity() {
     private lateinit var progressArtwork: ImageView
     private lateinit var progress: ProgressBar
     private lateinit var action: MaterialCardView
+    private lateinit var reinstallCurrent: MaterialCardView
     private lateinit var otherReleases: MaterialCardView
     private lateinit var deleteDownloaded: MaterialCardView
     private lateinit var refresh: MaterialCardView
@@ -72,6 +73,7 @@ class AppUpdateActivity : AppCompatActivity() {
     private var refreshAnimator: ObjectAnimator? = null
     private val updatePreferences by lazy { getSharedPreferences("update_program", MODE_PRIVATE) }
     private var foundReleases: List<AppRelease> = emptyList()
+    private var currentRelease: AppRelease? = null
     private var programDrawer: Dialog? = null
     private val runningProgramChecks = mutableSetOf<AppUpdateRepository.Channel>()
 
@@ -127,6 +129,7 @@ class AppUpdateActivity : AppCompatActivity() {
         progressArtwork = findViewById(R.id.updateProgressArtwork)
         progress = findViewById(R.id.updateProgress)
         action = findViewById(R.id.updateAction)
+        reinstallCurrent = findViewById(R.id.updateReinstallCurrent)
         otherReleases = findViewById(R.id.updateOtherReleases)
         deleteDownloaded = findViewById(R.id.updateDeleteDownload)
         refresh = findViewById(R.id.updateRefresh)
@@ -145,6 +148,9 @@ class AppUpdateActivity : AppCompatActivity() {
         findViewById<View>(R.id.updateBack).setOnClickListener { leave() }
         findViewById<View>(R.id.updateSettings).setOnClickListener { showUpdateSettingsMenu() }
         refresh.setOnClickListener { checkRelease() }
+        reinstallCurrent.setOnClickListener {
+            currentRelease?.let(::showCurrentReleaseRedownloadConfirmation)
+        }
         deleteDownloaded.setOnClickListener { confirmDeleteDownloaded() }
         cancel.setOnClickListener { cancelDownload() }
         otherReleases.setOnClickListener { showOtherReleases() }
@@ -289,6 +295,9 @@ class AppUpdateActivity : AppCompatActivity() {
                             showDownloadArtwork(percent)
                             status.text = "Đang tải $percent% · ${bytes / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
                             action.visibility = View.GONE
+                            if (tag == currentRelease?.tag) {
+                                reinstallCurrent.visibility = View.GONE
+                            }
                             cancel.visibility = View.VISIBLE
                             deleteDownloaded.visibility = View.GONE
                         }
@@ -299,7 +308,10 @@ class AppUpdateActivity : AppCompatActivity() {
                         val file = path?.let(::File)?.takeIf { it.isFile }
                         val installed = AppUpdateRepository.version(AppVersion.name(this))
                         val completed = tag?.let(AppUpdateRepository::version)
-                        if (file != null && installed != null && completed != null && completed > installed) {
+                        val allowsSameVersion = info.outputData.getBoolean(AppUpdateDownload.KEY_ALLOW_SAME_VERSION, false)
+                        if (file != null && installed != null && completed != null &&
+                            (completed > installed || (allowsSameVersion && completed == installed))
+                        ) {
                             showDownloadedApk(file, tag)
                         }
                     }
@@ -307,12 +319,14 @@ class AppUpdateActivity : AppCompatActivity() {
                         cancel.visibility = View.GONE
                         val message = info.outputData.getString(AppUpdateDownload.KEY_ERROR)
                         status.text = message ?: "Không thể tải hoặc xác minh APK. Hãy thử lại."
+                        reinstallCurrent.visibility = if (currentRelease?.assetUrl != null) View.VISIBLE else View.GONE
                         release?.let { target -> setAction("Thử tải lại") { showInstallConfirmation(target) } }
                     }
                     WorkInfo.State.CANCELLED -> {
                         cancel.visibility = View.GONE
                         progress.visibility = View.GONE
                         progressArtwork.visibility = View.GONE
+                        reinstallCurrent.visibility = if (currentRelease?.assetUrl != null) View.VISIBLE else View.GONE
                         release?.let { target -> setAction("Tải xuống và cài đặt") { showInstallConfirmation(target) } }
                     }
                 }
@@ -327,6 +341,7 @@ class AppUpdateActivity : AppCompatActivity() {
         status.text = "APK $tag đã tải và xác minh · sẵn sàng cài đặt"
         setAction("Mở trình cài đặt") { launchInstaller() }
         deleteDownloaded.visibility = View.VISIBLE
+        reinstallCurrent.visibility = if (currentRelease != null) View.VISIBLE else View.GONE
     }
 
     private fun confirmDeleteDownloaded() {
@@ -366,6 +381,8 @@ class AppUpdateActivity : AppCompatActivity() {
         val channel = AppUpdateRepository.Channel.STABLE
         checking = true
         deleteDownloaded.visibility = View.GONE
+        reinstallCurrent.visibility = View.GONE
+        currentRelease = null
         setRefreshLoading(true)
         action.visibility = View.GONE
         otherReleases.visibility = View.GONE
@@ -374,6 +391,9 @@ class AppUpdateActivity : AppCompatActivity() {
             try {
                 foundReleases = AppUpdateRepository.releases()
                 val localName = AppVersion.name(this@AppUpdateActivity)
+                currentRelease = foundReleases.firstOrNull {
+                    it.tag.removePrefix("v").equals(localName.removePrefix("v"), ignoreCase = true)
+                }?.takeIf { it.assetUrl != null }?.copy(allowSameVersionInstall = true)
                 val mustInstallBaseline = AppUpdateRepository.needsRequiredMigration(localName)
                 val found = if (mustInstallBaseline) {
                     AppUpdateRepository.requiredMigrationRelease(foundReleases, localName)
@@ -392,6 +412,7 @@ class AppUpdateActivity : AppCompatActivity() {
                         description.text = latestEligible?.let { readableNotes(it.description) } ?: "Chưa có bản phát hành cho kênh này."
                         status.text = "Bản hiện tại là bản mới nhất trong kênh ${channelLabel(channel)}"
                     }
+                    reinstallCurrent.visibility = if (currentRelease != null) View.VISIBLE else View.GONE
                     release = null
                     action.visibility = View.GONE
                     return@launch
@@ -414,11 +435,14 @@ class AppUpdateActivity : AppCompatActivity() {
                     headline.text = "PiperOS Tool ${AppVersion.name(this@AppUpdateActivity)}"
                     status.text = "Bản hiện tại là bản mới nhất"
                     action.visibility = View.GONE
+                    reinstallCurrent.visibility = if (currentRelease != null) View.VISIBLE else View.GONE
                 }
+                if (newer) reinstallCurrent.visibility = if (currentRelease != null) View.VISIBLE else View.GONE
             } catch (error: Exception) {
                 headline.text = "Không kiểm tra được bản phát hành"
                 description.text = "Không thể lấy thông tin từ GitHub. Kiểm tra kết nối mạng rồi thử lại."
                 showError(error.message ?: "Lỗi kết nối không xác định")
+                reinstallCurrent.visibility = View.GONE
                 if (channel == AppUpdateRepository.Channel.STABLE) {
                     setAction("Kiểm tra lại") { checkRelease() }
                 } else {
@@ -675,6 +699,7 @@ class AppUpdateActivity : AppCompatActivity() {
             put("assetUrl", it.assetUrl ?: JSONObject.NULL)
             put("assetSize", it.assetSize)
             put("assetDigest", it.assetDigest ?: JSONObject.NULL)
+            put("allowSameVersionInstall", it.allowSameVersionInstall)
         }
     }
 
@@ -686,7 +711,8 @@ class AppUpdateActivity : AppCompatActivity() {
             published = it.optString("published"),
             assetUrl = it.optString("assetUrl").takeUnless { value -> value.isBlank() || value == "null" },
             assetSize = it.optLong("assetSize"),
-            assetDigest = it.optString("assetDigest").takeUnless { value -> value.isBlank() || value == "null" }
+            assetDigest = it.optString("assetDigest").takeUnless { value -> value.isBlank() || value == "null" },
+            allowSameVersionInstall = it.optBoolean("allowSameVersionInstall", false)
         ).takeIf { release -> release.tag.isNotBlank() }
     }
 
@@ -957,8 +983,41 @@ class AppUpdateActivity : AppCompatActivity() {
         )
     }
 
+    private fun showCurrentReleaseRedownloadConfirmation(target: AppRelease) {
+        PiperDialog.showConfirm(
+            context = this,
+            title = getString(R.string.update_reinstall_title, target.tag),
+            message = getString(R.string.update_reinstall_message),
+            positiveLabel = getString(R.string.update_reinstall_action),
+            negativeLabel = getString(android.R.string.cancel),
+            onConfirm = {
+                reinstallCurrent.isEnabled = false
+                status.text = getString(R.string.update_reinstall_fetching)
+                lifecycleScope.launch {
+                    try {
+                        val latest = AppUpdateRepository.releases().firstOrNull {
+                            it.tag.equals(target.tag, ignoreCase = true)
+                        } ?: throw java.io.IOException("Không tìm thấy bản ${target.tag} trên GitHub")
+                        if (latest.assetUrl == null) throw java.io.IOException("Bản ${target.tag} chưa có APK")
+                        if (!AppUpdateRepository.deleteDownloadedApksForTag(this@AppUpdateActivity, latest.tag)) {
+                            throw java.io.IOException("Không xóa được APK cũ đã tải")
+                        }
+                        currentRelease = latest.copy(allowSameVersionInstall = true)
+                        beginDownload(currentRelease!!)
+                    } catch (error: Exception) {
+                        showError(error.message ?: getString(R.string.update_reinstall_failed))
+                        reinstallCurrent.visibility = if (currentRelease?.assetUrl != null) View.VISIBLE else View.GONE
+                    } finally {
+                        reinstallCurrent.isEnabled = true
+                    }
+                }
+            }
+        )
+    }
+
     private fun beginDownload(target: AppRelease) {
         downloadedApk = null
+        release = target
         log.text = ""
         currentArtwork = 0
         logToggle.visibility = View.VISIBLE
@@ -968,6 +1027,7 @@ class AppUpdateActivity : AppCompatActivity() {
         cancel.visibility = View.VISIBLE
         deleteDownloaded.visibility = View.GONE
         action.visibility = View.GONE
+        reinstallCurrent.visibility = View.GONE
         otherReleases.visibility = View.GONE
         appendLog("Đã xếp tải nền ${target.tag} từ GitHub Releases")
         appendLog("Tệp sẽ được giữ lại trong ứng dụng sau khi tải xong")
@@ -1043,7 +1103,7 @@ class AppUpdateActivity : AppCompatActivity() {
         }
         installVerificationRunning = true
         action.isEnabled = false
-        status.text = "Đang kiểm tra chữ ký V1, V2, V3 và V3.1 (nếu APK có) trước khi cài…"
+        status.text = "Đang kiểm tra chữ ký V1, V2, V3, V3.1 và V3.2 trước khi cài…"
         lifecycleScope.launch {
             try {
                 withContext(kotlinx.coroutines.Dispatchers.IO) {
