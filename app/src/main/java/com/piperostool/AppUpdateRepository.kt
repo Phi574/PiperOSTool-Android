@@ -326,41 +326,30 @@ internal object AppUpdateRepository {
         if (archive.packageName != context.packageName)
             throw IOException("APK thuộc ứng dụng khác: ${archive.packageName}")
         val installed = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        val currentSigners = installed.signingInfo?.apkContentsSigners
+        val signingInfo = installed.signingInfo
+        val currentSigners = signingInfo?.apkContentsSigners
             ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
-        val downloadedSigners = verifier.signerCertificates.map { sha256(it.encoded) }.toSet()
-        val directSignerMatch = currentSigners.isNotEmpty() && currentSigners == downloadedSigners
-        val lineage = verifier.signingCertificateLineage
-        val trustedLineage = lineage?.certificatesInLineage
-            ?.map { sha256(it.encoded) }
-            ?.toSet()
-            .orEmpty() + downloadedSigners
-        // V3.2 hybrid certificates have separate classical/PQC rotation lineages;
-        // they are not members of the primary V1–V3.1 signer lineage.
+        val installedHistory = signingInfo?.signingCertificateHistory
+            ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
+        // Compare against the identity Android actually selects for this API.
+        // On Android 17, V3.2 makes the PQC signer current and adds the classical
+        // signer immediately before it. ApkVerifier.signerCertificates reports
+        // the V3.1 fallback signer there, so comparing it directly rejects valid
+        // re-installs/updates of a V3.2-signed PiperOS build.
+        val trustedPlatformHistory = ApkSignatureSchemeChecker.platformSigningHistory(platformApi, checkedSchemes)
         val primarySchemeSigners = checkedSchemes
             .filterNot { it.version == 32 }
             .flatMap { it.signerSha256 }
             .toSet()
-        if (primarySchemeSigners.isEmpty() || !trustedLineage.containsAll(primarySchemeSigners))
+        if (primarySchemeSigners.isEmpty() || !trustedPlatformHistory.containsAll(primarySchemeSigners))
             throw IOException("Chứng chỉ của một scheme chữ ký không nằm trong signer/lineage đáng tin cậy")
-        checkedSchemes.firstOrNull { it.version == 32 }?.let { hybridScheme ->
-            val signerLineages = hybridScheme.signerLineageSha256
-            val validHybridLineages = hybridScheme.signerSha256.isNotEmpty() &&
-                signerLineages.keys == hybridScheme.signerSha256 &&
-                hybridScheme.signerSha256.all { signer ->
-                    val lineageCertificates = signerLineages[signer].orEmpty()
-                    lineageCertificates.lastOrNull() == signer &&
-                        lineageCertificates.any { it in trustedLineage }
-                }
-            if (!validHybridLineages)
-                throw IOException("Lineage của signer V3.2 không khớp với signer/lineage ứng dụng đáng tin cậy")
-        }
-        val trustedRotation = currentSigners.size == 1 && downloadedSigners.size == 1 &&
-            lineage != null &&
-            lineage.certificatesInLineage.any { sha256(it.encoded) == currentSigners.single() } &&
-            lineage.certificatesInLineage.lastOrNull()?.let { sha256(it.encoded) } == downloadedSigners.single()
-        if (!directSignerMatch && !trustedRotation)
+        val installedIdentityHistory = installedHistory.ifEmpty { currentSigners }
+        if (currentSigners.isEmpty() ||
+            !trustedPlatformHistory.containsAll(currentSigners) ||
+            !trustedPlatformHistory.containsAll(installedIdentityHistory)
+        ) {
             throw IOException("Chứng chỉ ký hoặc lineage không khớp với bản đang cài. Bản debug và APK dùng khóa khác không thể cập nhật đè.")
+        }
         if (archive.longVersionCode < installed.longVersionCode)
             throw IOException("Mã phiên bản APK (${archive.longVersionCode}) thấp hơn bản đang cài (${installed.longVersionCode})")
         if (archive.longVersionCode == installed.longVersionCode && !release.allowSameVersionInstall) {
