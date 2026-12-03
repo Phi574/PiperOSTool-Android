@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.8 — Bản chính thức
+- Thêm Trợ lý điện thoại trong Beta: theo dõi ứng dụng người dùng chọn, cuộc gọi nhỡ, tin nhắn, lịch và thông báo.
+- Bổ sung giờ nghỉ yên lặng, hàng đợi nhắc trong giờ nghỉ, thông báo thử, âm thanh và mẫu nhắc tùy chỉnh.
+- Đồng bộ hồ sơ tài khoản PiperOS một lần để cá nhân hóa lời nhắc; tuổi được tính từ ngày sinh trên thiết bị.
+- Sửa kiểm tra quyền thông báo để tính năng không gửi khi chưa được cấp quyền; khai báo phần cứng điện thoại là tùy chọn.
+- Nâng versionCode lên 121.
+
 ## 3.9.7.PRE — Bản xem trước
 - Sửa xác minh chữ ký cập nhật trên Android 17: kiểm tra lineage V3.2 classical và ML-DSA riêng, đồng thời vẫn buộc chúng nối với lineage signer chính của ứng dụng.
 - Thêm mục tải lại APK phiên bản hiện tại từ GitHub, xóa bản lưu cũ và cho phép cài đè sau khi xác minh.
