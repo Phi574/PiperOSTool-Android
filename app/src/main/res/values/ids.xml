@@ -53,4 +53,5 @@
     <item name="welcomeOfflineState" type="id" />
     <item name="welcomeRoot" type="id" />
     <item name="welcomeVersion" type="id" />
+    <item name="phoneAssistantAppStatusText" type="id" />
 </resources>

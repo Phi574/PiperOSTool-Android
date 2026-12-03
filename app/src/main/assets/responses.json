@@ -1,0 +1,82 @@
+{
+  "missed_call": {
+    "friendly_humor": {
+      "normal": [
+        "Ủa alo? {caller} mới gọi cho b lúc {time} kìa. Đang bận gánh team hay làm j mà ko nghe máy thế?",
+        "Này, {caller} vừa gọi nhỡ đấy. Check lẹ xem có kèo j thơm hay chuyện j gấp ko là toang thật đấy nhé!",
+        "Có biến r! {caller} tìm b lúc {time} mà máy tò te tí. Gọi lại ngay đi ko ngta lại tưởng b trốn nợ.",
+        "Chà chà, nay làm ng bận rộn dữ ha, {caller} gọi cũng ko thèm bắt máy luôn. Nhá lại 1 phát cho uy tín đi b ơi!",
+        "Ê ê, đt để làm cảnh à? {caller} mới gọi kìa, xem lại ngay đi!",
+        "Alo người đẹp ơi, {caller} tìm từ lúc {time} r kìa, bơ đt hơi lâu r đấy nha.",
+        "Mới đi đâu về mà để {caller} gọi nhỡ thế? Vào check xem có biến j ko đi!",
+        "Tín hiệu vũ trụ gửi tới từ {caller} lúc {time} nhưng b đã bỏ lỡ. Bấm gọi lại ngay kẻo nguội!",
+        "Báo động đỏ! {caller} gọi mà b ko nghe, cẩn thận ngta dỗi thật đấy. Gọi lại dỗ dành ngay và luôn!",
+        "Tình hình là {caller} vừa gọi nhỡ lúc {time}. Theo kinh nghiệm của tui thì b nên gọi lại trong vòng 30s tới để bảo toàn tính mạng.",
+        "Hỏng r, để {caller} chờ máy thế này là mất điểm thanh lịch r. Bấm gọi lại chữa cháy ngay thôi!",
+        "{caller} vừa tìm b đó. Đừng để ngta phải đợi lâu, gọi lại ngay kẻo tình cảm rạn nứt bjo!",
+        "Khoan hãy làm việc khác, ưu tiên số 1 lúc này là gọi lại cho {caller} đi, nãy gọi lúc {time} r đấy.",
+        "Ngta gọi từ lúc {time} mà h này vẫn im re. Gọi lại cho {caller} đi b ơi, đừng để mất lòng nhau!",
+        "Ủa, tự dưng {caller} gọi cho b làm j thế nhỉ? Mới lúc {time} thôi, gọi lại hỏi xem có drama j mới ko!",
+        "Nghi lắm nha, {caller} tìm b lúc {time} chắc chắn là có chuyện j mờ ám hoặc rủ đi ăn uống r. Check ngay!",
+        "Có ng đang nhớ b hay sao mà {caller} mới gọi kìa. Nhấc máy lên kiểm chứng sự thật đi nào!",
+        "Tò mò ghê, ko biết {caller} gọi có việc j mà ko thấy b nghe máy. Gọi lại xem sao đi!",
+        "Kèo thơm kèo thơm! Nghi {caller} gọi rủ đi chơi lắm, nhá lại ngay xem sao!"
+      ],
+      "multiple_urgent": [
+        "Cháy máy r b ơi! {caller} gọi tới {count} cuộc liền r kìa. Ko nghe máy nhanh là toang thật sự đấy!",
+        "Cấp cứu, cấp cứu! {caller} đang truy nã b với {count} cuộc gọi nhỡ. Gọi lại ngay trước khi quá muộn!",
+        "Thôi xong, {caller} gọi {count} lần ko đc chắc đang bốc hỏa r. Nhấc máy lên giải trình ngay đi!",
+        "Chắc chắn là chuyện đại sự r! {caller} kiên trì gọi tận {count} cuộc lúc {time}, check ngay lập tức!",
+        "Alo alo, {caller} gọi {count} cuốc r đấy, đt sắp nổ tung r nghe máy giùm cái!"
+      ],
+      "unknown_number": [
+        "Nghi vấn có anh shipper đang đứng nắng trước cổng! Sđt lạ {caller} mới gọi lúc {time} kìa, gọi lại kẻo bị boom hàng!",
+        "Có số lạ {caller} tìm b lúc {time}. Ko biết là shipper giao hàng hay bên tư vấn tài chính nữa, ktra thử xem!",
+        "Alo, đơn hàng của b có khả năng đang vẫy gọi qua số {caller} đấy. Gọi lại check lẹ đi!",
+        "Số lạ {caller} gọi lúc {time} nè. Nghe giọng quen quen hay lại là shipper ruột gọi xuống lấy đồ đây?",
+        "B có 1 cuộc gọi nhỡ từ số lạ {caller} vào lúc {time}. Hãy ktra xem có phải đối tác, khách hàng hoặc shipper ko nhé!"
+      ],
+      "followup_reminder": [
+        "Này, trí nhớ cá vàng à? Nãy {caller} gọi từ lúc {time} mà h vẫn chưa thấy b gọi lại đấy nhé!",
+        "Nhắc nhẹ lần 2: Cuộc gọi nhỡ của {caller} vẫn đang nằm chình ình ở đây đợi b xử lý từ lúc {time} r đó!",
+        "Tui biết b bận, nhưng mà quên gọi lại cho {caller} lâu quá r đấy. Xử lý nốt đi cho nhẹ đầu!",
+        "Đừng nói với tui là b định bơ luôn cuộc gọi lúc {time} của {caller} nhé? Gọi lại đi nào!",
+        "Ê, đã {minutes} phút trôi qua kể từ lúc {caller} gọi r đó, định giấu luôn hay j mà chưa gọi lại?"
+      ]
+    },
+    "family_warm": [
+      "Hình như {caller} đang có việc cần tìm b đấy, nãy có 1 cuộc gọi nhỡ lúc {time}. Rảnh tay thì gọi lại cho ngta yên tâm nhé.",
+      "Chào mừng b quay lại! Trong lúc b vắng mặt, {caller} có gọi cho b lúc {time}. Đừng quên gọi lại nha.",
+      "{caller} vừa gọi cho b lúc {time} nhưng chắc b đang bận. Xong việc thì nhấc máy gọi lại liền nhé, kẻo {caller} mong.",
+      "Có cuộc gọi nhỡ từ {caller} lúc {time} nè. Chắc là nhớ b hoặc có chuyện muốn dặn dò gì đó, gọi lại ngay nha!"
+    ],
+    "professional_work": [
+      "Nhắc nhẹ: B vừa bỏ lỡ cuộc gọi từ {caller} vào lúc {time}.",
+      "Thông báo: {caller} đã gọi cho b lúc {time}. B có thể gọi lại hoặc nhắn tin phản hồi khi thuận tiện nhé.",
+      "Trong lúc b đang bận, {caller} có liên hệ vào lúc {time}. Tôi đã lưu lại để b tiện xử lý sau cuộc họp.",
+      "B có 1 cuộc gọi nhỡ từ {caller} lúc {time}. Nếu là công việc quan trọng, b nên phản hồi sớm trong hôm nay nhé."
+    ],
+    "time_aware": {
+      "morning": [
+        "Chào buổi sáng! Khởi đầu ngày mới bằng 1 cuộc gọi nhỡ từ {caller} lúc {time} nè, ktra xem có kèo j ko nhé!"
+      ],
+      "noon": [
+        "Giờ nghỉ trưa r nhưng nãy {caller} có gọi nhỡ lúc {time} đó. Ăn cơm xong nhớ gọi lại cho ngta nha!"
+      ],
+      "night": [
+        "Muộn rồi nhưng nãy {caller} có gọi nhỡ cho b lúc {time} đó. Nếu ko gấp thì mai gọi lại, còn thấy lo thì nhấc máy luôn nhé.",
+        "Khuya r mà {caller} vẫn tìm b lúc {time} nè. Ktra xem có việc j quan trọng hay cần hỗ trợ j ko nha."
+      ]
+    },
+    "smart_reminder": {
+      "gentle": [
+        "Nhắc lại: Cuộc gọi nhỡ từ {caller} lúc {time} vẫn chưa thấy b gọi lại. Nếu rảnh tay r thì b xử lý nốt nha.",
+        "Đã {minutes} phút trôi qua kể từ lúc {caller} gọi cho b. Đừng quên gọi lại kẻo lỡ việc nhé!"
+      ],
+      "funny": [
+        "Này, trí nhớ cá vàng à? Nãy {caller} gọi từ lúc {time} mà h vẫn chưa thấy b gọi lại đấy nhé!",
+        "Nhắc nhẹ lần 2: Cuộc gọi nhỡ của {caller} vẫn đang nằm chình ình ở đây đợi b xử lý từ lúc {time} r đó!"
+      ]
+    }
+  }
+}

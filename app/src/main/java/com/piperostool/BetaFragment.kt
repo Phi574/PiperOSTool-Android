@@ -171,7 +171,10 @@ class BetaFragment : Fragment() {
                 return
             }
             if (position == utilityPage) {
-                styleUtilityNotice(page)
+                stylePhoneAssistant(page)
+                page.findViewById<View>(R.id.featurePhoneAssistant).setOnClickListener {
+                    startActivity(Intent(requireContext(), PhoneAssistantActivity::class.java))
+                }
                 return
             }
             page.findViewById<View>(R.id.featureFileManager).setOnClickListener {
@@ -196,17 +199,19 @@ class BetaFragment : Fragment() {
             .setTextColor(PiperModernUi.secondaryTextColor(context))
     }
 
-    private fun styleUtilityNotice(root: View) {
+    private fun stylePhoneAssistant(root: View) {
         val context = root.context
-        val card = root.findViewById<MaterialCardView>(R.id.betaUtilityNoticeCard)
+        val card = root.findViewById<MaterialCardView>(R.id.featurePhoneAssistant)
         card.setCardBackgroundColor(PiperModernUi.surfaceColor(context))
         card.strokeColor = PiperModernUi.borderColor(context)
         card.strokeWidth = (resources.displayMetrics.density).toInt().coerceAtLeast(1)
         card.radius = 20f * resources.displayMetrics.density
         card.cardElevation = 0f
-        root.findViewById<TextView>(R.id.betaUtilityTitle)
+        root.findViewById<TextView>(R.id.phoneAssistantFeatureTitle)
             .setTextColor(PiperModernUi.textColor(context))
-        root.findViewById<TextView>(R.id.betaUtilityMessage)
+        root.findViewById<TextView>(R.id.phoneAssistantFeatureSummary)
             .setTextColor(PiperModernUi.secondaryTextColor(context))
-    }
-}
+        root.findViewById<android.widget.ImageView>(R.id.phoneAssistantFeatureIconImage).imageTintList =
+            android.content.res.ColorStateList.valueOf(PiperModernUi.accentColor(context))
+        PiperModernUi.watch(requireActivity())
+    }}
