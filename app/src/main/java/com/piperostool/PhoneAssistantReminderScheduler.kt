@@ -431,6 +431,12 @@ object PhoneAssistantReminderScheduler {
         category: String,
         eventKey: String
     ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return
         val openIntent = Intent(context, PhoneAssistantReminderOpenActivity::class.java)
             .putExtra(PhoneAssistantReminderOpenActivity.EXTRA_CATEGORY, category)
             .putExtra(PhoneAssistantReminderOpenActivity.EXTRA_EVENT_KEY, eventKey)
