@@ -116,6 +116,12 @@ object PhoneAssistantReminderScheduler {
     }
 
     fun postTestNotification(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return false
         if (!PhoneAssistantStore.notificationsAllowedForThisApp(context) ||
             !NotificationManagerCompat.from(context).areNotificationsEnabled()
         ) return false
