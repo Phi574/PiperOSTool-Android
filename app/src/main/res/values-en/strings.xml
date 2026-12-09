@@ -949,9 +949,9 @@
     <string name="component_checking">Checking PiperOS SDK, then Services…</string>
     <string name="component_all_ready">SDK and Services responded. Restarting the app checks…</string>
     <string name="component_autostart_title">Allow %1$s to run in the background</string>
-    <string name="component_autostart_message">HyperOS is blocking the connection to %1$s. Enable Background autostart for both PiperOS SDK and PiperOS Services, then check again.</string>
+    <string name="component_autostart_message">HyperOS is blocking the connection to %1$s. Enable Background autostart for %1$s, then check again.</string>
     <string name="component_autostart_blocked_status">Background autostart is blocking the connection to %1$s.</string>
-    <string name="component_autostart_guide">Open settings for each app and enable Background autostart. If the toggle is not on the app info page, go to Settings → Apps → Permissions → Background autostart and enable both PiperOS SDK and PiperOS Services. Return here and the app will check again automatically.</string>
+    <string name="component_autostart_guide">Open %1$s settings and enable Background autostart. If the toggle is not on its app info page, go to Settings → Apps → Permissions → Background autostart and enable it for %1$s. Return here and the app will check again automatically.</string>
     <string name="component_sdk_background_settings">Open PiperOS SDK settings</string>
     <string name="component_services_background_settings">Open PiperOS Services settings</string>
     <string name="component_settings_open_failed">Could not open the app settings page. Open Settings manually.</string>

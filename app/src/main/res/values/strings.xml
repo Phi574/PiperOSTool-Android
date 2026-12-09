@@ -951,9 +951,9 @@
     <string name="component_checking">Đang kiểm tra PiperOS SDK, sau đó Services…</string>
     <string name="component_all_ready">SDK và Services đã phản hồi. Đang mở lại bước kiểm tra ứng dụng…</string>
     <string name="component_autostart_title">Cho phép %1$s chạy nền</string>
-    <string name="component_autostart_message">HyperOS đang chặn ứng dụng kết nối với %1$s. Hãy cấp quyền Tự khởi động nền cho cả PiperOS SDK và PiperOS Services rồi kiểm tra lại.</string>
+    <string name="component_autostart_message">HyperOS đang chặn kết nối tới %1$s. Hãy bật Tự khởi động nền cho %1$s rồi kiểm tra lại.</string>
     <string name="component_autostart_blocked_status">Quyền tự khởi động nền đang chặn kết nối tới %1$s.</string>
-    <string name="component_autostart_guide">Mở cài đặt của từng ứng dụng và bật Tự khởi động nền. Nếu không thấy công tắc tại trang thông tin ứng dụng, vào Cài đặt → Ứng dụng → Quyền → Tự khởi động nền, bật cho cả PiperOS SDK và PiperOS Services. Quay lại đây để app tự kiểm tra lại.</string>
+    <string name="component_autostart_guide">Mở cài đặt %1$s và bật Tự khởi động nền. Nếu không thấy công tắc tại trang thông tin ứng dụng, vào Cài đặt → Ứng dụng → Quyền → Tự khởi động nền và bật cho %1$s. Quay lại đây để app tự kiểm tra lại.</string>
     <string name="component_sdk_background_settings">Mở cài đặt PiperOS SDK</string>
     <string name="component_services_background_settings">Mở cài đặt PiperOS Services</string>
     <string name="component_settings_open_failed">Không mở được trang cài đặt ứng dụng. Hãy mở Cài đặt thủ công.</string>

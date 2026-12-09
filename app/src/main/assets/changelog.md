@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.9.9.PRE — Bản xem trước (bản vá)
+- Sửa luồng cài PiperOS SDK và PiperOS Services theo đúng thứ tự: sau khi cài SDK, kiểm tra lại rồi mới yêu cầu tải hoặc thiết lập Services nếu còn thiếu.
+- Không hiển thị nút mở quyền/Tự khởi động nền cho thành phần chưa được cài đặt; chỉ hướng dẫn bật quyền cho dịch vụ đang được kiểm tra.
+- Nâng versionCode lên 123.
+
 ## 3.9.8 — Bản chính thức
 - Thêm Trợ lý điện thoại trong Beta: theo dõi ứng dụng người dùng chọn, cuộc gọi nhỡ, tin nhắn, lịch và thông báo.
 - Bổ sung giờ nghỉ yên lặng, hàng đợi nhắc trong giờ nghỉ, thông báo thử, âm thanh và mẫu nhắc tùy chỉnh.

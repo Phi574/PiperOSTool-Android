@@ -31,7 +31,7 @@
 
 ## Tải ứng dụng và cập nhật
 
-Bản đang phát hành: **3.9.9.PRE**, versionCode **122**, yêu cầu Android 10 trở lên.
+Bản đang phát hành: **3.9.9.PRE**, versionCode **123**, yêu cầu Android 10 trở lên.
 
 - [Tải PiperOS Tool 3.9.9.PRE](https://github.com/Phi574/PiperOSTool-Android/releases/tag/v3.9.9.PRE)
 - [PiperOS SDK 1.0.1.PRE](https://github.com/Phi574/SDK_PiperOS_Tool/releases/tag/v1.0.1.PRE)

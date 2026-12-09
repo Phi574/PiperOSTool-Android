@@ -29,6 +29,7 @@ class PiperDependencyActivity : AppCompatActivity() {
     private lateinit var headline: TextView
     private lateinit var message: TextView
     private lateinit var status: TextView
+    private lateinit var autostartGuide: TextView
     private lateinit var download: MaterialButton
     private lateinit var retry: MaterialButton
     private lateinit var autostartPanel: LinearLayout
@@ -118,21 +119,24 @@ class PiperDependencyActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        autostartPanel.addView(TextView(this).apply {
-            text = getString(R.string.component_autostart_guide)
+        autostartGuide = TextView(this).apply {
+            text = ""
             textSize = 14f
             setLineSpacing(dp(3).toFloat(), 1f)
             setTextColor(PiperModernUi.secondaryTextColor(this@PiperDependencyActivity))
-        }, LinearLayout.LayoutParams(-1, -2))
+        }
+        autostartPanel.addView(autostartGuide, LinearLayout.LayoutParams(-1, -2))
         sdkSettingsButton = MaterialButton(this).apply {
             text = getString(R.string.component_sdk_background_settings)
             cornerRadius = dp(26)
+            visibility = View.GONE
             setOnClickListener { openComponentSettings(PiperComponent.SDK.packageName) }
         }
         autostartPanel.addView(sdkSettingsButton, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) })
         servicesSettingsButton = MaterialButton(this).apply {
             text = getString(R.string.component_services_background_settings)
             cornerRadius = dp(26)
+            visibility = View.GONE
             setOnClickListener { openComponentSettings(PiperComponent.SERVICES.packageName) }
         }
         autostartPanel.addView(servicesSettingsButton, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
@@ -182,7 +186,17 @@ class PiperDependencyActivity : AppCompatActivity() {
             }
             val (missingComponent, checkError) = checkResult
             missing = missingComponent
-            val autostartBlocked = isXiaomiAutostartBlock(checkError)
+            // A failed bind for an app that is not installed is a missing component,
+            // not a background permission issue. Only show app settings after confirming
+            // that the exact component currently being checked exists on the device.
+            val componentInstalled = PiperComponentReleaseRepository.installed(
+                this@PiperDependencyActivity,
+                missingComponent
+            ) != null
+            val autostartBlocked = componentInstalled && isXiaomiAutostartBlock(checkError)
+            autostartGuide.text = getString(R.string.component_autostart_guide, missingComponent.label)
+            sdkSettingsButton.visibility = if (autostartBlocked && missingComponent == PiperComponent.SDK) View.VISIBLE else View.GONE
+            servicesSettingsButton.visibility = if (autostartBlocked && missingComponent == PiperComponent.SERVICES) View.VISIBLE else View.GONE
             headline.text = getString(
                 if (autostartBlocked) R.string.component_autostart_title else R.string.component_missing_title,
                 missingComponent.label
