@@ -161,11 +161,16 @@ Xem toàn bộ [thư mục config trên repo chính](https://github.com/Phi574/P
 
 ## Các repository liên kết
 
-| Nhóm trong sơ đồ | Repository / đường dẫn | Vai trò |
+Ba repository tạo thành bộ PiperOS Tool: ứng dụng Android tích hợp SDK, SDK AAR cung cấp client IPC, và PiperOS Services chạy các tác vụ nền rồi giao tiếp bảo mật với ứng dụng chính.
+
+| Repository | Thành phần | Kết nối |
 | --- | --- | --- |
-| **Ứng dụng Android** | [PiperOSTool-Android](https://github.com/Phi574/PiperOSTool-Android) | APK, giao diện, Browser, Media, ADB, quản lý ứng dụng/tệp và View Remote. |
-| **JSON giao diện** | [config trên nhánh `master`](https://github.com/Phi574/PiperOSTool-Android/tree/master/config) | Cấu hình auth và Window của chính app Android; không phải repository riêng. |
-| **Windows companion** | [PiperOSTool-PC](https://github.com/Phi574/PiperOSTool-PC) | Receiver PiperOS View Remote, AirPlay/RAOP và kết nối ADB/USB trên Windows. |
+| [PiperOS Tool Android](https://github.com/Phi574/PiperOSTool-Android) | Ứng dụng chính, tích hợp SDK và giữ dữ liệu/quyền nhạy cảm trên thiết bị. | Dùng SDK để kết nối PiperOS Services; kiểm tra certificate lineage của Services trước khi gửi yêu cầu. |
+| [PiperOS Tool SDK](https://github.com/Phi574/SDK_PiperOS_Tool) | Thư viện AAR và app demo có icon/APK riêng. | Client IPC cho PiperOS Services; app demo cài Services để kiểm tra kết nối. |
+| [PiperOS Services](https://github.com/Phi574/Services_PiperOS_Tool) | Companion service và APK riêng. | Chuyển tác vụ được cho phép về ứng dụng PiperOS Tool đã xác thực chữ ký. |
+| [PiperOSTool-PC](https://github.com/Phi574/PiperOSTool-PC) | Companion Windows của PiperOS View Remote. | Kết nối qua mạng/ADB; độc lập với SDK và Services Android. |
+
+Chi tiết build, cài đặt và kiểm tra kết nối nằm trong README của [SDK](https://github.com/Phi574/SDK_PiperOS_Tool#readme) và [Services](https://github.com/Phi574/Services_PiperOS_Tool#readme). Ba ứng dụng Android giữ khóa ký độc lập; AAR là thư viện nên không có APK certificate riêng, còn app demo SDK và PiperOS Services được đóng gói/ký như ứng dụng riêng.
 
 ## Quyền, bảo mật và giới hạn
 
