@@ -34,6 +34,7 @@ data class PhoneAssistantEvent(
     val packageName: String,
     val title: String,
     val text: String,
+    val notificationCategory: String = "",
     val postedAt: Long,
     val lastRemindedAt: Long
 )
@@ -362,8 +363,8 @@ object PhoneAssistantStore {
 
     fun saveTemplate(context: Context, template: PhoneAssistantTemplate) {
         val updated = templates(context).toMutableList()
-        val index = updated.indexOfFirst { it.id == template.id }
-        if (index >= 0) updated[index] = template else updated.add(template)
+        updated.removeAll { it.id == template.id }
+        updated.add(template)
         saveTemplates(context, updated)
     }
 
@@ -406,6 +407,7 @@ object PhoneAssistantStore {
         fallbackTitle: String,
         fallbackBody: String,
         app: String,
+        eventType: String = "",
         sender: String,
         phone: String,
         summary: String,
@@ -413,12 +415,14 @@ object PhoneAssistantStore {
         count: Int = 1,
         minutes: Int = 0
     ): Pair<String, String> {
-        if (!advancedEnabled(context) || !randomTemplatesEnabled(context)) return fallbackTitle to fallbackBody
-        val template = templates(context).filter { it.title.isNotBlank() || it.body.isNotBlank() }.randomOrNull()
+        if (!advancedEnabled(context)) return fallbackTitle to fallbackBody
+        val availableTemplates = templates(context).filter { it.title.isNotBlank() || it.body.isNotBlank() }
+        val template = (if (randomTemplatesEnabled(context)) availableTemplates.randomOrNull() else availableTemplates.lastOrNull())
             ?: return fallbackTitle to fallbackBody
         val time = formattedEventTime(context, eventAt)
         val period = periodOfDay(context, eventAt)
         fun String.expand(): String = replace("{app}", app)
+            .replace("{event_type}", eventType)
             .replace("{time}", time)
             .replace("{period}", period)
             .replace("{sender}", sender)
@@ -541,6 +545,7 @@ object PhoneAssistantStore {
                 .put("package", sbn.packageName)
                 .put("title", title.orEmpty())
                 .put("text", text.orEmpty())
+                .put("notificationCategory", sbn.notification.category.orEmpty())
                 .put("postedAt", existing?.optLong("postedAt")?.takeIf { it > 0 } ?: now)
                 .put("lastRemindedAt", existing?.optLong("lastRemindedAt") ?: 0L)
             val next = JSONArray()
@@ -592,6 +597,7 @@ object PhoneAssistantStore {
                     packageName = item.optString("package"),
                     title = item.optString("title"),
                     text = item.optString("text"),
+                    notificationCategory = item.optString("notificationCategory"),
                     postedAt = item.optLong("postedAt"),
                     lastRemindedAt = item.optLong("lastRemindedAt")
                 )

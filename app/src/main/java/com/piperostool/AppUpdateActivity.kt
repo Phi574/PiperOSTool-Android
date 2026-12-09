@@ -63,12 +63,23 @@ class AppUpdateActivity : AppCompatActivity() {
     private lateinit var logToggle: TextView
     private lateinit var logScroll: ScrollView
     private lateinit var log: TextView
+    private lateinit var sdkComponentStatus: TextView
+    private lateinit var servicesComponentStatus: TextView
+    private lateinit var sdkComponentAction: MaterialButton
+    private lateinit var servicesComponentAction: MaterialButton
     private var release: AppRelease? = null
     private var downloadedApk: File? = null
-    private var downloadWorkInfo: WorkInfo? = null
+    private var observedDownloadWorkInfos: List<WorkInfo> = emptyList()
     private var checking = false
     private var installerPending = false
     private var installVerificationRunning = false
+    private var dependencyCheckRunning = false
+    private var installerDependencyCheckRunning = false
+    private var componentInstallPending = false
+    private var pendingComponentFile: File? = null
+    private var checkingComponents = false
+    private var installingComponent = false
+    private val componentReleases = mutableMapOf<PiperComponent, PiperComponentRelease>()
     private var currentArtwork = 0
     private var refreshAnimator: ObjectAnimator? = null
     private val updatePreferences by lazy { getSharedPreferences("update_program", MODE_PRIVATE) }
@@ -103,13 +114,26 @@ class AppUpdateActivity : AppCompatActivity() {
     private val programCards = mutableMapOf<AppUpdateRepository.Channel, ProgramCardViews>()
 
     private val unknownSources = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (installerPending && packageManager.canRequestPackageInstalls()) {
+        if (componentInstallPending && packageManager.canRequestPackageInstalls()) {
+            componentInstallPending = false
+            launchComponentInstaller()
+        } else if (componentInstallPending) {
+            componentInstallPending = false
+            installingComponent = false
+            showError(getString(R.string.component_install_permission_needed))
+        } else if (installerPending && packageManager.canRequestPackageInstalls()) {
             installerPending = false
             launchInstaller()
         } else if (installerPending) {
             installerPending = false
             showError("Chưa cấp quyền cài APK từ PiperOS Tool. Bạn có thể bật quyền và thử lại.")
         }
+    }
+
+    private val componentInstallResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        pendingComponentFile = null
+        installingComponent = false
+        checkCompanionUpdates()
     }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -140,6 +164,10 @@ class AppUpdateActivity : AppCompatActivity() {
         logToggle = findViewById(R.id.updateLogToggle)
         logScroll = findViewById(R.id.updateLogScroll)
         log = findViewById(R.id.updateLog)
+        sdkComponentStatus = findViewById(R.id.updateSdkComponentStatus)
+        servicesComponentStatus = findViewById(R.id.updateServicesComponentStatus)
+        sdkComponentAction = findViewById(R.id.updateSdkComponentAction)
+        servicesComponentAction = findViewById(R.id.updateServicesComponentAction)
         styleCurrentVersionPill()
         currentVersion.setOnClickListener {
             openReleasePage("v${AppVersion.name(this)}")
@@ -147,7 +175,9 @@ class AppUpdateActivity : AppCompatActivity() {
         inspectInstalledSignature()
         findViewById<View>(R.id.updateBack).setOnClickListener { leave() }
         findViewById<View>(R.id.updateSettings).setOnClickListener { showUpdateSettingsMenu() }
-        refresh.setOnClickListener { checkRelease() }
+        refresh.setOnClickListener { checkRelease(); checkCompanionUpdates() }
+        sdkComponentAction.setOnClickListener { installComponent(PiperComponent.SDK) }
+        servicesComponentAction.setOnClickListener { installComponent(PiperComponent.SERVICES) }
         reinstallCurrent.setOnClickListener {
             currentRelease?.let(::showCurrentReleaseRedownloadConfirmation)
         }
@@ -164,6 +194,7 @@ class AppUpdateActivity : AppCompatActivity() {
         })
         observeDownloadWork()
         requestUpdateNotificationsOrCheck()
+        checkCompanionUpdates()
     }
 
     private fun leave() {
@@ -262,75 +293,104 @@ class AppUpdateActivity : AppCompatActivity() {
 
     private fun observeDownloadWork() {
         WorkManager.getInstance(this)
-            .getWorkInfosForUniqueWorkLiveData(AppUpdateDownload.WORK_NAME)
+            .getWorkInfosByTagLiveData(AppUpdateDownload.OBSERVATION_TAG)
             .observe(this) { infos ->
-                val info = infos?.firstOrNull { !it.state.isFinished } ?: infos?.lastOrNull()
-                downloadWorkInfo = info
-                if (info == null) {
-                    cancel.visibility = View.GONE
-                    return@observe
-                }
-                val tag = info.progress.getString(AppUpdateDownload.KEY_TAG)
-                    ?: info.outputData.getString(AppUpdateDownload.KEY_TAG)
-                    ?: info.tags.firstOrNull { it.startsWith(AppUpdateDownload.TAG_PREFIX) }
-                        ?.removePrefix(AppUpdateDownload.TAG_PREFIX)
-                when (info.state) {
-                    WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
-                        if (tag != null) {
-                            status.text = "Đang chờ tải PiperOS Tool $tag"
-                            progress.visibility = View.GONE
-                            progressArtwork.visibility = View.GONE
-                            action.visibility = View.GONE
-                            cancel.visibility = View.VISIBLE
-                        }
-                    }
-                    WorkInfo.State.RUNNING -> {
-                        if (tag != null) {
-                            val percent = info.progress.getInt(AppUpdateDownload.KEY_PERCENT, 0)
-                            val bytes = info.progress.getLong(AppUpdateDownload.KEY_BYTES, 0L)
-                            val total = info.progress.getLong(AppUpdateDownload.KEY_TOTAL, 0L)
-                            progress.visibility = View.VISIBLE
-                            progress.progress = percent
-                            progressArtwork.visibility = View.VISIBLE
-                            showDownloadArtwork(percent)
-                            status.text = "Đang tải $percent% · ${bytes / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
-                            action.visibility = View.GONE
-                            if (tag == currentRelease?.tag) {
-                                reinstallCurrent.visibility = View.GONE
-                            }
-                            cancel.visibility = View.VISIBLE
-                            deleteDownloaded.visibility = View.GONE
-                        }
-                    }
-                    WorkInfo.State.SUCCEEDED -> {
-                        cancel.visibility = View.GONE
-                        val path = info.outputData.getString(AppUpdateDownload.KEY_APK_PATH)
-                        val file = path?.let(::File)?.takeIf { it.isFile }
-                        val installed = AppUpdateRepository.version(AppVersion.name(this))
-                        val completed = tag?.let(AppUpdateRepository::version)
-                        val allowsSameVersion = info.outputData.getBoolean(AppUpdateDownload.KEY_ALLOW_SAME_VERSION, false)
-                        if (file != null && installed != null && completed != null &&
-                            (completed > installed || (allowsSameVersion && completed == installed))
-                        ) {
-                            showDownloadedApk(file, tag)
-                        }
-                    }
-                    WorkInfo.State.FAILED -> {
-                        cancel.visibility = View.GONE
-                        val message = info.outputData.getString(AppUpdateDownload.KEY_ERROR)
-                        status.text = message ?: "Không thể tải hoặc xác minh APK. Hãy thử lại."
-                        reinstallCurrent.visibility = if (currentRelease?.assetUrl != null) View.VISIBLE else View.GONE
-                        release?.let { target -> setAction("Thử tải lại") { showInstallConfirmation(target) } }
-                    }
-                    WorkInfo.State.CANCELLED -> {
-                        cancel.visibility = View.GONE
-                        progress.visibility = View.GONE
-                        progressArtwork.visibility = View.GONE
-                        reinstallCurrent.visibility = if (currentRelease?.assetUrl != null) View.VISIBLE else View.GONE
-                        release?.let { target -> setAction("Tải xuống và cài đặt") { showInstallConfirmation(target) } }
-                    }
+                observedDownloadWorkInfos = infos.orEmpty()
+                renderObservedDownloadWork()
+            }
+    }
+
+    private fun workReleaseTag(info: WorkInfo): String? =
+        info.progress.getString(AppUpdateDownload.KEY_TAG)
+            ?: info.outputData.getString(AppUpdateDownload.KEY_TAG)
+            ?: info.tags.firstOrNull { it.startsWith(AppUpdateDownload.TAG_PREFIX) }
+                ?.removePrefix(AppUpdateDownload.TAG_PREFIX)
+
+    private fun workMatchesRelease(info: WorkInfo, target: AppRelease): Boolean {
+        if (workReleaseTag(info) != target.tag) return false
+        val workAssetIdentity = info.tags.firstOrNull {
+            it.startsWith(AppUpdateDownload.ASSET_TAG_PREFIX)
+        }?.removePrefix(AppUpdateDownload.ASSET_TAG_PREFIX)
+        if (workAssetIdentity != null) {
+            return workAssetIdentity.equals(AppUpdateDownload.assetIdentity(target), ignoreCase = true)
+        }
+        // WorkInfo intentionally exposes no inputData; don't mistake a legacy
+        // same-version task for this APK when its asset identity is unknown.
+        return target.assetDigest.isNullOrBlank() && target.assetSize <= 0 && target.assetUrl.isNullOrBlank()
+    }
+
+    private fun renderObservedDownloadWork() {
+        val preferredTag = release?.tag ?: currentRelease?.tag
+        val preferredRelease = release ?: currentRelease
+        val matching = observedDownloadWorkInfos.filter { info ->
+            preferredTag != null && (preferredRelease?.let { workMatchesRelease(info, it) } ?: false)
+        }
+        val info = matching.firstOrNull { it.state == WorkInfo.State.RUNNING }
+            ?: matching.firstOrNull { it.state == WorkInfo.State.ENQUEUED }
+            ?: matching.firstOrNull { it.state == WorkInfo.State.BLOCKED }
+            ?: matching.lastOrNull()
+            ?: if (preferredTag == null) observedDownloadWorkInfos.firstOrNull { !it.state.isFinished } else null
+        if (info == null) {
+            cancel.visibility = View.GONE
+            return
+        }
+        val tag = workReleaseTag(info)
+        when (info.state) {
+            WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
+                if (tag != null) {
+                    status.text = "Đang chờ tải PiperOS Tool $tag"
+                    progress.visibility = View.GONE
+                    progressArtwork.visibility = View.GONE
+                    action.visibility = View.GONE
+                    cancel.visibility = View.VISIBLE
                 }
             }
+            WorkInfo.State.RUNNING -> {
+                if (tag != null) {
+                    val percent = info.progress.getInt(AppUpdateDownload.KEY_PERCENT, 0)
+                    val bytes = info.progress.getLong(AppUpdateDownload.KEY_BYTES, 0L)
+                    val total = info.progress.getLong(AppUpdateDownload.KEY_TOTAL, 0L)
+                    progress.visibility = View.VISIBLE
+                    progress.progress = percent
+                    progressArtwork.visibility = View.VISIBLE
+                    showDownloadArtwork(percent)
+                    status.text = "Đang tải $percent% · ${bytes / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+                    action.visibility = View.GONE
+                    if (tag == currentRelease?.tag) {
+                        reinstallCurrent.visibility = View.GONE
+                    }
+                    cancel.visibility = View.VISIBLE
+                    deleteDownloaded.visibility = View.GONE
+                }
+            }
+            WorkInfo.State.SUCCEEDED -> {
+                cancel.visibility = View.GONE
+                val path = info.outputData.getString(AppUpdateDownload.KEY_APK_PATH)
+                val file = path?.let(::File)?.takeIf { it.isFile }
+                val installed = AppUpdateRepository.version(AppVersion.name(this))
+                val completed = tag?.let(AppUpdateRepository::version)
+                val allowsSameVersion = info.outputData.getBoolean(AppUpdateDownload.KEY_ALLOW_SAME_VERSION, false)
+                if (file != null && installed != null && completed != null &&
+                    (completed > installed || (allowsSameVersion && completed == installed))
+                ) {
+                    tag?.let { showDownloadedApk(file, it) }
+                }
+            }
+            WorkInfo.State.FAILED -> {
+                cancel.visibility = View.GONE
+                val message = info.outputData.getString(AppUpdateDownload.KEY_ERROR)
+                status.text = message ?: "Không thể tải hoặc xác minh APK. Hãy thử lại."
+                reinstallCurrent.visibility = if (currentRelease?.assetUrl != null) View.VISIBLE else View.GONE
+                release?.let { target -> setAction("Thử tải lại") { showInstallConfirmation(target) } }
+            }
+            WorkInfo.State.CANCELLED -> {
+                cancel.visibility = View.GONE
+                progress.visibility = View.GONE
+                progressArtwork.visibility = View.GONE
+                reinstallCurrent.visibility = if (currentRelease?.assetUrl != null) View.VISIBLE else View.GONE
+                release?.let { target -> setAction("Tải xuống và cài đặt") { showInstallConfirmation(target) } }
+            }
+        }
     }
 
     private fun showDownloadedApk(file: File, tag: String) {
@@ -357,7 +417,9 @@ class AppUpdateActivity : AppCompatActivity() {
             positiveLabel = "Xóa",
             negativeLabel = "Giữ lại",
             onConfirm = {
-                if (file.delete()) {
+                val deleted = release?.let { AppUpdateRepository.deleteDownloadedApk(this, it) }
+                    ?: file.delete()
+                if (deleted) {
                     downloadedApk = null
                     deleteDownloaded.visibility = View.GONE
                     progressArtwork.visibility = View.GONE
@@ -455,17 +517,146 @@ class AppUpdateActivity : AppCompatActivity() {
         }
     }
 
-    private fun showSavedDownload(target: AppRelease) {
-        val info = downloadWorkInfo
-        val activeTag = info?.let { work ->
-            work.progress.getString(AppUpdateDownload.KEY_TAG)
-                ?: work.outputData.getString(AppUpdateDownload.KEY_TAG)
-                ?: work.tags.firstOrNull { it.startsWith(AppUpdateDownload.TAG_PREFIX) }
-                    ?.removePrefix(AppUpdateDownload.TAG_PREFIX)
+    /** Checks SDK first and Services second, then offers only newer/missing companions. */
+    private fun checkCompanionUpdates() {
+        if (!::sdkComponentStatus.isInitialized || checkingComponents || installingComponent || isFinishing || isDestroyed) return
+        checkingComponents = true
+        sdkComponentAction.isEnabled = false
+        servicesComponentAction.isEnabled = false
+        sdkComponentStatus.text = "PiperOS SDK · đang kiểm tra bản mới…"
+        servicesComponentStatus.text = "PiperOS Services · đang chờ kiểm tra"
+        lifecycleScope.launch {
+            try {
+                val sdkRelease = PiperComponentReleaseRepository.latest(PiperComponent.SDK)
+                PiperComponentReleaseRepository.ensureReleaseSupported(sdkRelease)
+                componentReleases[PiperComponent.SDK] = sdkRelease
+                val sdkHealth = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.piperos.services.sdk.PiperServicesSdk.checkSdkNow(this@AppUpdateActivity)
+                }
+                renderComponentUpdate(PiperComponent.SDK, sdkRelease,
+                    forceRepair = !sdkHealth.available || !PiperComponentReleaseRepository.installedVersionSupported(this@AppUpdateActivity, PiperComponent.SDK))
+
+                servicesComponentStatus.text = "PiperOS Services · đang kiểm tra bản mới…"
+                val servicesRelease = PiperComponentReleaseRepository.latest(PiperComponent.SERVICES)
+                PiperComponentReleaseRepository.ensureReleaseSupported(servicesRelease)
+                componentReleases[PiperComponent.SERVICES] = servicesRelease
+                val servicesHealth = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.piperos.services.sdk.PiperServicesSdk.checkNow(this@AppUpdateActivity)
+                }
+                renderComponentUpdate(PiperComponent.SERVICES, servicesRelease,
+                    forceRepair = !servicesHealth.available || !PiperComponentReleaseRepository.installedVersionSupported(this@AppUpdateActivity, PiperComponent.SERVICES))
+                findViewById<TextView>(R.id.updateComponentsNote).text = getString(R.string.component_compatibility_note)
+            } catch (error: Exception) {
+                val target = if (componentReleases[PiperComponent.SDK] == null) {
+                    sdkComponentStatus.text = "PiperOS SDK · ${error.message ?: "không kiểm tra được"}"
+                    sdkComponentAction.text = "Thử lại"
+                    PiperComponent.SDK
+                } else {
+                    servicesComponentStatus.text = "PiperOS Services · ${error.message ?: "không kiểm tra được"}"
+                    servicesComponentAction.text = "Thử lại"
+                    PiperComponent.SERVICES
+                }
+                val button = if (target == PiperComponent.SDK) sdkComponentAction else servicesComponentAction
+                button.isEnabled = true
+                button.setOnClickListener { checkCompanionUpdates() }
+            } finally {
+                checkingComponents = false
+            }
         }
+    }
+
+    private fun renderComponentUpdate(component: PiperComponent, latest: PiperComponentRelease, forceRepair: Boolean = false) {
+        val installed = PiperComponentReleaseRepository.installed(this, component)
+        val installedName = installed?.versionName?.takeIf { it.isNotBlank() }
+        val localVersion = installedName?.let(AppUpdateRepository::version)
+        val remoteVersion = AppUpdateRepository.version(latest.tag)
+        val minimumVersion = AppUpdateRepository.version(component.minimumReleaseVersion)
+        val releaseSupported = remoteVersion != null && (minimumVersion == null || remoteVersion >= minimumVersion)
+        val remoteIsNewer = if (localVersion == null) true else remoteVersion?.let { it > localVersion } ?: false
+        val updateAvailable = releaseSupported && (installed == null || forceRepair || remoteIsNewer)
+        val statusView = if (component == PiperComponent.SDK) sdkComponentStatus else servicesComponentStatus
+        val button = if (component == PiperComponent.SDK) sdkComponentAction else servicesComponentAction
+        statusView.text = when {
+            !releaseSupported -> "${component.label} · GitHub chưa có bản tương thích"
+            installed == null -> "${component.label} · chưa cài · có ${latest.tag}"
+            forceRepair -> "${component.label} · chưa phản hồi · bản cài ${latest.tag}"
+            updateAvailable -> "${component.label} · ${installedName ?: "đã cài"} → ${latest.tag}"
+            else -> "${component.label} · ${installedName ?: "đã cài"} · mới nhất"
+        }
+        button.text = when {
+            !releaseSupported -> "Chưa có bản"
+            installed == null -> "Cài đặt"
+            forceRepair -> "Sửa"
+            updateAvailable -> "Cập nhật"
+            else -> "Mới nhất"
+        }
+        button.isEnabled = updateAvailable
+        button.setOnClickListener { installComponent(component) }
+    }
+
+    private fun installComponent(component: PiperComponent) {
+        val target = componentReleases[component]
+        if (target == null) {
+            checkCompanionUpdates()
+            showError("Đang lấy thông tin bản phát hành ${component.label}.")
+            return
+        }
+        if (installingComponent) return
+        installingComponent = true
+        val statusView = if (component == PiperComponent.SDK) sdkComponentStatus else servicesComponentStatus
+        val button = if (component == PiperComponent.SDK) sdkComponentAction else servicesComponentAction
+        button.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                statusView.text = "${component.label} · đang tải ${target.tag}…"
+                val file = PiperComponentReleaseRepository.download(this@AppUpdateActivity, target) { bytes, total ->
+                    runOnUiThread {
+                        statusView.text = "${component.label} · tải ${((bytes * 100) / total).coerceAtMost(100)}%"
+                    }
+                }
+                val packageInfo = PiperComponentReleaseRepository.inspectCompatibleApk(this@AppUpdateActivity, file, component)
+                PiperComponentReleaseRepository.ensureReleaseVersion(target, packageInfo)
+                val installed = PiperComponentReleaseRepository.installed(this@AppUpdateActivity, component)
+                if (installed != null && packageInfo.versionCode < PiperComponentReleaseRepository.installedVersionCode(installed)) {
+                    throw IllegalStateException("Bản APK ${component.label} cũ hơn bản đang cài.")
+                }
+                pendingComponentFile = file
+                statusView.text = "${component.label} · package/API phù hợp · Android sẽ xác minh chữ ký khi cài"
+                if (!packageManager.canRequestPackageInstalls()) {
+                    componentInstallPending = true
+                    unknownSources.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                } else launchComponentInstaller()
+            } catch (error: Exception) {
+                installingComponent = false
+                button.isEnabled = true
+                statusView.text = "${component.label} · ${error.message ?: "không thể cài"}"
+                showError(error.message ?: "Không thể tải hoặc cài ${component.label}")
+            }
+        }
+    }
+
+    private fun launchComponentInstaller() {
+        val file = pendingComponentFile ?: run { installingComponent = false; return }
+        if (!packageManager.canRequestPackageInstalls()) {
+            installingComponent = false
+            showError(getString(R.string.component_install_permission_needed))
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+        componentInstallResult.launch(Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            data = uri
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_RETURN_RESULT, true)
+        })
+    }
+
+    private fun showSavedDownload(target: AppRelease) {
+        val info = observedDownloadWorkInfos.lastOrNull {
+            workMatchesRelease(it, target) && !it.state.isFinished
+        } ?: observedDownloadWorkInfos.lastOrNull { workMatchesRelease(it, target) }
+        val activeTag = info?.let(::workReleaseTag)
         if (info != null && !info.state.isFinished && activeTag == target.tag) {
-            action.visibility = View.GONE
-            cancel.visibility = View.VISIBLE
+            renderObservedDownloadWork()
             return
         }
         cancel.visibility = View.GONE
@@ -700,6 +891,9 @@ class AppUpdateActivity : AppCompatActivity() {
             put("assetSize", it.assetSize)
             put("assetDigest", it.assetDigest ?: JSONObject.NULL)
             put("allowSameVersionInstall", it.allowSameVersionInstall)
+            put("v4SignatureUrl", it.v4SignatureUrl ?: JSONObject.NULL)
+            put("v4SignatureSize", it.v4SignatureSize)
+            put("v4SignatureDigest", it.v4SignatureDigest ?: JSONObject.NULL)
         }
     }
 
@@ -712,7 +906,10 @@ class AppUpdateActivity : AppCompatActivity() {
             assetUrl = it.optString("assetUrl").takeUnless { value -> value.isBlank() || value == "null" },
             assetSize = it.optLong("assetSize"),
             assetDigest = it.optString("assetDigest").takeUnless { value -> value.isBlank() || value == "null" },
-            allowSameVersionInstall = it.optBoolean("allowSameVersionInstall", false)
+            allowSameVersionInstall = it.optBoolean("allowSameVersionInstall", false),
+            v4SignatureUrl = it.optString("v4SignatureUrl").takeUnless { value -> value.isBlank() || value == "null" },
+            v4SignatureSize = it.optLong("v4SignatureSize"),
+            v4SignatureDigest = it.optString("v4SignatureDigest").takeUnless { value -> value.isBlank() || value == "null" }
         ).takeIf { release -> release.tag.isNotBlank() }
     }
 
@@ -1016,6 +1213,23 @@ class AppUpdateActivity : AppCompatActivity() {
     }
 
     private fun beginDownload(target: AppRelease) {
+        if (dependencyCheckRunning) return
+        dependencyCheckRunning = true
+        status.text = getString(R.string.update_services_required)
+        lifecycleScope.launch {
+            val health = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.piperos.services.sdk.PiperServicesSdk.checkNow(this@AppUpdateActivity)
+            }
+            dependencyCheckRunning = false
+            if (!health.available) {
+                showError(getString(R.string.update_services_required))
+                return@launch
+            }
+            enqueueDownloadThroughServices(target)
+        }
+    }
+
+    private fun enqueueDownloadThroughServices(target: AppRelease) {
         downloadedApk = null
         release = target
         log.text = ""
@@ -1031,11 +1245,20 @@ class AppUpdateActivity : AppCompatActivity() {
         otherReleases.visibility = View.GONE
         appendLog("Đã xếp tải nền ${target.tag} từ GitHub Releases")
         appendLog("Tệp sẽ được giữ lại trong ứng dụng sau khi tải xong")
-        AppUpdateDownload.enqueue(this, target)
+        AppUpdateDownload.enqueue(this, target) { accepted, error ->
+            if (!accepted && !isFinishing && !isDestroyed) {
+                progress.visibility = View.GONE
+                cancel.visibility = View.GONE
+                progressArtwork.visibility = View.GONE
+                showError(error ?: getString(R.string.update_services_required))
+                setAction("Tải xuống và cài đặt") { showInstallConfirmation(target) }
+            }
+        }
     }
 
     private fun cancelDownload() {
-        AppUpdateDownload.cancel(this)
+        val target = release ?: currentRelease ?: return
+        AppUpdateDownload.cancel(this, target)
         cancel.visibility = View.GONE
         progress.visibility = View.GONE
         progressArtwork.visibility = View.GONE
@@ -1078,6 +1301,22 @@ class AppUpdateActivity : AppCompatActivity() {
     }
 
     private fun launchInstaller() {
+        if (installerDependencyCheckRunning) return
+        installerDependencyCheckRunning = true
+        lifecycleScope.launch {
+            val health = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.piperos.services.sdk.PiperServicesSdk.checkNow(this@AppUpdateActivity)
+            }
+            installerDependencyCheckRunning = false
+            if (!health.available) {
+                showError(getString(R.string.update_services_required))
+                return@launch
+            }
+            launchInstallerAfterDependencyCheck()
+        }
+    }
+
+    private fun launchInstallerAfterDependencyCheck() {
         val file = downloadedApk ?: return
         if (!file.isFile) {
             showError("APK đã tải không còn trong bộ nhớ ứng dụng. Hãy tải lại.")
@@ -1103,7 +1342,7 @@ class AppUpdateActivity : AppCompatActivity() {
         }
         installVerificationRunning = true
         action.isEnabled = false
-        status.text = "Đang kiểm tra chữ ký V1, V2, V3, V3.1 và V3.2 trước khi cài…"
+        status.text = "Đang kiểm tra chữ ký V1, V2, V3, V3.1, V3.2 và V4 (nếu có) trước khi cài…"
         lifecycleScope.launch {
             try {
                 withContext(kotlinx.coroutines.Dispatchers.IO) {

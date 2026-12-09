@@ -57,6 +57,8 @@ class BetaFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         pager?.post { updateTabStyles(pager?.currentItem ?: 0) }
+        val recycler = pager?.getChildAt(0) as? RecyclerView
+        recycler?.findViewHolderForAdapterPosition(2)?.itemView?.let(::stylePhoneAssistant)
     }
 
     override fun onDestroyView() {
@@ -173,7 +175,10 @@ class BetaFragment : Fragment() {
             if (position == utilityPage) {
                 stylePhoneAssistant(page)
                 page.findViewById<View>(R.id.featurePhoneAssistant).setOnClickListener {
-                    startActivity(Intent(requireContext(), PhoneAssistantActivity::class.java))
+                    val openAssistant = { startActivity(Intent(requireContext(), PhoneAssistantActivity::class.java)) }
+                    if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
+                        AccountAccessDialog.show(requireActivity() as androidx.appcompat.app.AppCompatActivity, openAssistant)
+                    } else openAssistant()
                 }
                 return
             }
@@ -207,11 +212,13 @@ class BetaFragment : Fragment() {
         card.strokeWidth = (resources.displayMetrics.density).toInt().coerceAtLeast(1)
         card.radius = 20f * resources.displayMetrics.density
         card.cardElevation = 0f
+        val signedIn = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null
+        card.alpha = if (signedIn) 1f else 0.48f
         root.findViewById<TextView>(R.id.phoneAssistantFeatureTitle)
-            .setTextColor(PiperModernUi.textColor(context))
+            .setTextColor(if (signedIn) PiperModernUi.textColor(context) else PiperModernUi.secondaryTextColor(context))
         root.findViewById<TextView>(R.id.phoneAssistantFeatureSummary)
             .setTextColor(PiperModernUi.secondaryTextColor(context))
         root.findViewById<android.widget.ImageView>(R.id.phoneAssistantFeatureIconImage).imageTintList =
-            android.content.res.ColorStateList.valueOf(PiperModernUi.accentColor(context))
+            android.content.res.ColorStateList.valueOf(if (signedIn) PiperModernUi.accentColor(context) else android.graphics.Color.GRAY)
         PiperModernUi.watch(requireActivity())
     }}

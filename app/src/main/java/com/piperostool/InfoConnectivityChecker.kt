@@ -10,6 +10,7 @@ import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
+import com.piperos.services.sdk.PiperServicesSdk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -22,6 +23,7 @@ import java.util.concurrent.TimeUnit
 
 internal enum class InfoHealthState {
     CHECKING,
+    WAITING,
     HEALTHY,
     SLOW,
     WARNING,
@@ -40,52 +42,53 @@ internal data class InfoHealthItem(
 internal object InfoConnectivityChecker {
     private const val GREEN_LATENCY_MS = 1_200L
     private const val REQUEST_TIMEOUT_MS = 4_000
-    private val executor = Executors.newFixedThreadPool(4)
+    private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    fun check(context: Context, callback: (List<InfoHealthItem>) -> Unit) {
+    fun check(
+        context: Context,
+        onUpdate: (InfoHealthItem, List<InfoHealthItem>) -> Unit,
+        onComplete: (List<InfoHealthItem>) -> Unit
+    ) {
         val appContext = context.applicationContext
         executor.execute {
-            val internet = checkInternetBlocking(appContext)
-            val googlePlay = checkGooglePlayServicesBlocking(appContext)
-            if (internet.state == InfoHealthState.UNAVAILABLE) {
-                val offline = listOf(
-                    internet,
-                    unavailable(
-                        "github",
-                        appContext.getString(R.string.info_health_github_title),
-                        appContext.getString(R.string.info_health_no_internet)
-                    ),
-                    unavailable(
-                        "firebase",
-                        appContext.getString(R.string.info_health_firebase_title),
-                        appContext.getString(R.string.info_health_no_internet)
-                    ),
-                    googlePlay
-                )
-                mainHandler.post { callback(offline) }
-                return@execute
+            // A check first publishes a temporary CHECKING row and then its final row.
+            // Keep one current item per check ID so the final state replaces the
+            // temporary row instead of leaving both visible in Info.
+            val results = linkedMapOf<String, InfoHealthItem>()
+            fun publish(item: InfoHealthItem) {
+                results[item.id] = item
+                val snapshot = results.values.toList()
+                mainHandler.post { onUpdate(item, snapshot) }
+            }
+            fun runCheck(id: String, titleId: Int, check: () -> InfoHealthItem) {
+                publish(InfoHealthItem(
+                    id,
+                    appContext.getString(titleId),
+                    appContext.getString(R.string.info_health_checking_item),
+                    InfoHealthState.CHECKING
+                ))
+                val result = runCatching(check).getOrElse {
+                    unavailable(id, appContext.getString(titleId), appContext.getString(R.string.info_health_cannot_check))
+                }
+                publish(result)
             }
 
-            val githubFuture = executor.submit<InfoHealthItem> { checkGitHubBlocking(appContext) }
-            val firebaseFuture = executor.submit<InfoHealthItem> { checkFirebaseAuthBlocking(appContext) }
-            val github = runCatching { githubFuture.get() }
-                .getOrElse {
-                    unavailable(
-                        "github",
-                        appContext.getString(R.string.info_health_github_title),
-                        appContext.getString(R.string.info_health_cannot_check)
-                    )
-                }
-            val firebase = runCatching { firebaseFuture.get() }
-                .getOrElse {
-                    unavailable(
-                        "firebase",
-                        appContext.getString(R.string.info_health_firebase_title),
-                        appContext.getString(R.string.info_health_cannot_check)
-                    )
-                }
-            mainHandler.post { callback(listOf(internet, github, firebase, googlePlay)) }
+            runCheck("internet", R.string.info_health_internet_title) { checkInternetBlocking(appContext) }
+            runCheck("github", R.string.info_health_github_title) {
+                if (results["internet"]?.state == InfoHealthState.UNAVAILABLE) {
+                    unavailable("github", appContext.getString(R.string.info_health_github_title), appContext.getString(R.string.info_health_no_internet))
+                } else checkGitHubBlocking(appContext)
+            }
+            runCheck("firebase", R.string.info_health_firebase_title) {
+                if (results["internet"]?.state == InfoHealthState.UNAVAILABLE) {
+                    unavailable("firebase", appContext.getString(R.string.info_health_firebase_title), appContext.getString(R.string.info_health_no_internet))
+                } else checkFirebaseAuthBlocking(appContext)
+            }
+            runCheck("google_play", R.string.info_health_google_play_title) { checkGooglePlayServicesBlocking(appContext) }
+            runCheck("piper_sdk", R.string.info_health_piper_sdk_title) { checkPiperSdk(appContext) }
+            runCheck("piper_services", R.string.info_health_piper_services_title) { checkPiperServices(appContext) }
+            mainHandler.post { onComplete(results.values.toList()) }
         }
     }
 
@@ -99,6 +102,73 @@ internal object InfoConnectivityChecker {
 
     suspend fun checkFirebaseAuthNow(context: Context): InfoHealthItem = withContext(Dispatchers.IO) {
         checkFirebaseAuthBlocking(context.applicationContext)
+    }
+
+    suspend fun checkPiperSdkNow(context: Context): InfoHealthItem = withContext(Dispatchers.IO) {
+        checkPiperSdk(context.applicationContext)
+    }
+
+    suspend fun checkPiperServicesNow(context: Context): InfoHealthItem = withContext(Dispatchers.IO) {
+        checkPiperServices(context.applicationContext)
+    }
+
+    private fun checkPiperSdk(context: Context): InfoHealthItem {
+        val title = context.getString(R.string.info_health_piper_sdk_title)
+        val health = runCatching { PiperServicesSdk.checkSdkNow(context) }.getOrNull()
+        val latency = health?.latencyMs ?: 0L
+        if (health?.available == true && !PiperComponentReleaseRepository.installedVersionSupported(context, PiperComponent.SDK)) {
+            return InfoHealthItem("piper_sdk", title, context.getString(R.string.info_health_piper_sdk_old), InfoHealthState.WARNING, latency)
+        }
+        return if (health?.available == true) {
+            InfoHealthItem(
+                "piper_sdk",
+                title,
+                context.getString(R.string.info_health_piper_sdk_ok, health.version ?: PiperServicesSdk.SDK_VERSION, latency),
+                if (latency > GREEN_LATENCY_MS) InfoHealthState.SLOW else InfoHealthState.HEALTHY,
+                latency
+            )
+        } else {
+            unavailable("piper_sdk", title,
+                context.getString(R.string.info_health_piper_sdk_missing) + " " + (health?.error.orEmpty()), latency)
+        }
+    }
+
+    private fun checkPiperServices(context: Context): InfoHealthItem {
+        val title = context.getString(R.string.info_health_piper_services_title)
+        if (!PiperServicesSdk.isServicesPackageInstalled(context)) {
+            return unavailable("piper_services", title, context.getString(R.string.info_health_piper_services_missing))
+        }
+        val health = runCatching { PiperServicesSdk.checkNow(context) }.getOrNull()
+        if (health?.available == true && !PiperComponentReleaseRepository.installedVersionSupported(context, PiperComponent.SERVICES)) {
+            return InfoHealthItem(
+                "piper_services",
+                title,
+                context.getString(R.string.info_health_piper_services_old),
+                InfoHealthState.WARNING,
+                health.latencyMs
+            )
+        }
+        return if (health?.available == true) {
+            val latency = health.latencyMs
+            InfoHealthItem(
+                "piper_services",
+                title,
+                context.getString(
+                    R.string.info_health_piper_services_ok,
+                    health.serviceVersion ?: context.getString(R.string.info_health_version_unknown),
+                    latency ?: 0L
+                ),
+                if ((latency ?: 0L) > GREEN_LATENCY_MS) InfoHealthState.SLOW else InfoHealthState.HEALTHY,
+                latency
+            )
+        } else {
+            unavailable(
+                "piper_services",
+                title,
+                health?.error ?: context.getString(R.string.info_health_piper_services_failure, ""),
+                health?.latencyMs
+            )
+        }
     }
 
     private fun checkInternetBlocking(context: Context): InfoHealthItem {

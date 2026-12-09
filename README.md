@@ -31,9 +31,11 @@
 
 ## Tải ứng dụng và cập nhật
 
-Bản đang phát hành: **3.9.6.PRE**, versionCode **116**, yêu cầu Android 10 trở lên.
+Bản đang phát hành: **3.9.9.PRE**, versionCode **122**, yêu cầu Android 10 trở lên.
 
-- [Tải PiperOS Tool 3.9.6.PRE](https://github.com/Phi574/PiperOSTool-Android/releases/tag/v3.9.6.PRE)
+- [Tải PiperOS Tool 3.9.9.PRE](https://github.com/Phi574/PiperOSTool-Android/releases/tag/v3.9.9.PRE)
+- [PiperOS SDK 1.0.1.PRE](https://github.com/Phi574/SDK_PiperOS_Tool/releases/tag/v1.0.1.PRE)
+- [PiperOS Services 1.0.1.PRE](https://github.com/Phi574/Services_PiperOS_Tool/releases/tag/v1.0.1.PRE)
 - [Xem tất cả bản phát hành](https://github.com/Phi574/PiperOSTool-Android/releases)
 - [Đọc lịch sử thay đổi](CHANGELOG.md)
 
@@ -141,7 +143,7 @@ flowchart TB
 
 ### Tài khoản, giao diện và thông báo
 
-- Luồng tài khoản gồm Welcome, đăng nhập, đăng ký, khóa bảo mật, quên mật khẩu và xác thực điện thoại. Firebase xử lý xác thực; app có thể giữ phiên đã đăng nhập khi offline theo cache và chính sách hiện hành.
+- PiperOS Tool có thể dùng ở chế độ khách; đăng nhập chỉ cần cho PiperOS 2FA và Trợ lý điện thoại. Đăng nhập, đăng ký và khôi phục mật khẩu mở trong cửa sổ bên trong app; không dùng số điện thoại làm phương thức đăng nhập.
 - Menu Window có Thông tin cá nhân, Mật khẩu bảo mật và Có gì mới. Menu bảo mật gồm lịch sử thiết bị đăng nhập, đổi mật khẩu và quản lý liên kết đăng nhập.
 - Giao diện **Modern** tối giản là mặc định; **Classic** giữ giao diện cũ và có bề mặt Liquid Glass. Người dùng chọn sáng, tối hoặc theo hệ thống, cùng tiếng Việt hoặc tiếng Anh. Classic có backdrop động, hiệu ứng refraction/dispersion và pipeline AGSL trên Android 13+; Android 10–12 dùng fallback native.
 - Firebase Cloud Messaging nhận thông báo đẩy khi app chạy nền; Firebase In-App Messaging hiển thị chiến dịch bên trong app. Firebase Performance Monitoring ghi nhận các chỉ số hiệu năng được SDK hỗ trợ.
@@ -166,11 +168,11 @@ Ba repository tạo thành bộ PiperOS Tool: ứng dụng Android tích hợp S
 | Repository | Thành phần | Kết nối |
 | --- | --- | --- |
 | [PiperOS Tool Android](https://github.com/Phi574/PiperOSTool-Android) | Ứng dụng chính, tích hợp SDK và giữ dữ liệu/quyền nhạy cảm trên thiết bị. | Dùng SDK để kết nối PiperOS Services; kiểm tra certificate lineage của Services trước khi gửi yêu cầu. |
-| [PiperOS Tool SDK](https://github.com/Phi574/SDK_PiperOS_Tool) | Thư viện AAR và app demo có icon/APK riêng. | Client IPC cho PiperOS Services; app demo cài Services để kiểm tra kết nối. |
+| [PiperOS Tool SDK](https://github.com/Phi574/SDK_PiperOS_Tool) | Thư viện AAR và APK runtime ký riêng, không có icon mở từ launcher. | Cung cấp runtime Binder cho Services; AAR xác minh danh tính và gọi các dịch vụ được phép. |
 | [PiperOS Services](https://github.com/Phi574/Services_PiperOS_Tool) | Companion service và APK riêng. | Chuyển tác vụ được cho phép về ứng dụng PiperOS Tool đã xác thực chữ ký. |
 | [PiperOSTool-PC](https://github.com/Phi574/PiperOSTool-PC) | Companion Windows của PiperOS View Remote. | Kết nối qua mạng/ADB; độc lập với SDK và Services Android. |
 
-Chi tiết build, cài đặt và kiểm tra kết nối nằm trong README của [SDK](https://github.com/Phi574/SDK_PiperOS_Tool#readme) và [Services](https://github.com/Phi574/Services_PiperOS_Tool#readme). Ba ứng dụng Android giữ khóa ký độc lập; AAR là thư viện nên không có APK certificate riêng, còn app demo SDK và PiperOS Services được đóng gói/ký như ứng dụng riêng.
+Chi tiết build, cài đặt và kiểm tra kết nối nằm trong README của [SDK](https://github.com/Phi574/SDK_PiperOS_Tool#readme) và [Services](https://github.com/Phi574/Services_PiperOS_Tool#readme). Tool, SDK runtime và Services dùng ba lineage ký độc lập. AAR là thư viện nên không có APK certificate riêng.
 
 ## Quyền, bảo mật và giới hạn
 

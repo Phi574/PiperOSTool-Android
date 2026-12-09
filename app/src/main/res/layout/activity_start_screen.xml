@@ -126,6 +126,24 @@
             android:textSize="12sp" />
 
         <TextView
+            android:id="@+id/startupPiperSdkStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/startup_status_piper_sdk"
+            android:textColor="#CCFFFFFF"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/startupPiperServicesStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/startup_status_piper_services"
+            android:textColor="#CCFFFFFF"
+            android:textSize="12sp" />
+
+        <TextView
             android:id="@+id/startupUpdateStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -52,14 +52,25 @@ class homeFragment : Fragment() {
             startActivity(Intent(requireContext(), PiperMediaActivity::class.java))
         }
         view.findViewById<View>(R.id.homePiper2fa).setOnClickListener {
-            startActivity(Intent(requireContext(), BetaTwoFactorActivity::class.java))
+            val openTwoFactor = { startActivity(Intent(requireContext(), BetaTwoFactorActivity::class.java)) }
+            if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
+                AccountAccessDialog.show(requireActivity() as androidx.appcompat.app.AppCompatActivity, openTwoFactor)
+            } else openTwoFactor()
         }
+        view.findViewById<View>(R.id.homePiper2fa).alpha =
+            if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) 0.48f else 1f
         view.findViewById<View>(R.id.homePiperRemote).setOnClickListener {
             startActivity(Intent(requireContext(), PiperRemoteActivity::class.java))
         }
         view.findViewById<View>(R.id.homePiperAdb).setOnClickListener {
             startActivity(Intent(requireContext(), com.piperostool.privileged.ui.PiperAdbActivity::class.java))
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        view?.findViewById<View>(R.id.homePiper2fa)?.alpha =
+            if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) 0.48f else 1f
     }
 
     override fun onDestroyView() {

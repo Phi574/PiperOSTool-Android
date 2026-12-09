@@ -697,7 +697,7 @@ object PiperModernUi {
     )
 
     private fun isPageRoot(name: String): Boolean = name in setOf(
-        "homeRoot", "fragmentHomeRoot", "infoRoot", "updateRoot", "lockRoot", "loginRoot", "signupRoot", "forgotRoot", "welcomeRoot", "permissionRoot",
+        "homeRoot", "fragmentHomeRoot", "infoRoot", "updateRoot", "lockRoot", "permissionRoot",
         "browserRoot", "mediaRoot", "mediaGalleryRoot", "fileManagerRoot", "filePreviewRoot",
         "fakeMapRoot", "apkEditorRoot", "textEditorRoot", "piperQrRoot",
         "accountProfileRoot", "deviceSessionsRoot", "twoFactorRoot", "startupRoot",

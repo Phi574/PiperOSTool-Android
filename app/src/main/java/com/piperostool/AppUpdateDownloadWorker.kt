@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
@@ -24,7 +25,8 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 internal object AppUpdateDownload {
-    const val WORK_NAME = "piperos_update_download"
+    const val WORK_NAME_PREFIX = "piperos_update_download"
+    const val OBSERVATION_TAG = "piperos_update_downloads"
     const val KEY_TAG = "release_tag"
     const val KEY_BYTES = "download_bytes"
     const val KEY_TOTAL = "download_total"
@@ -33,10 +35,31 @@ internal object AppUpdateDownload {
     const val KEY_ERROR = "download_error"
     const val KEY_ALLOW_SAME_VERSION = "allow_same_version_install"
     const val TAG_PREFIX = "piperos_release_"
+    const val ASSET_TAG_PREFIX = "piperos_asset_"
     private const val CHANNEL_ID = "piperos_update_download"
-    internal const val NOTIFICATION_ID = 379
 
-    fun enqueue(context: Context, release: AppRelease) {
+    fun workName(release: AppRelease): String {
+        val safeTag = release.tag.replace(Regex("[^A-Za-z0-9._-]"), "_").take(48)
+        return "$WORK_NAME_PREFIX:$safeTag:${assetIdentity(release)}"
+    }
+
+    fun assetIdentity(release: AppRelease): String = release.assetDigest?.removePrefix("sha256:")
+        ?.takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
+        ?: release.assetSize.takeIf { it > 0 }?.toString()
+        ?: release.assetUrl?.hashCode()?.toUInt()?.toString(16)
+        ?: "unknown"
+
+    fun notificationId(release: AppRelease): Int =
+        10_000 + (workName(release).hashCode() and 0x7fffffff) % 1_000_000
+
+    fun enqueue(context: Context, release: AppRelease, onResult: (Boolean, String?) -> Unit = { _, _ -> }) {
+        val appContext = context.applicationContext
+        com.piperos.services.sdk.PiperServicesSdk.enqueueUpdate(appContext, release.toServicesBundle()) { response ->
+            onResult(response.ok, response.error)
+        }
+    }
+
+    internal fun enqueueFromServices(context: Context, release: AppRelease) {
         val input = Data.Builder()
             .putString(KEY_TAG, release.tag)
             .putString("title", release.title)
@@ -45,20 +68,46 @@ internal object AppUpdateDownload {
             .putString("asset_url", release.assetUrl)
             .putLong("asset_size", release.assetSize)
             .putString("asset_digest", release.assetDigest)
+            .putString("v4_signature_url", release.v4SignatureUrl)
+            .putLong("v4_signature_size", release.v4SignatureSize)
+            .putString("v4_signature_digest", release.v4SignatureDigest)
             .putBoolean(KEY_ALLOW_SAME_VERSION, release.allowSameVersionInstall)
             .build()
         val request = OneTimeWorkRequestBuilder<AppUpdateDownloadWorker>()
             .setInputData(input)
+            .addTag(OBSERVATION_TAG)
             .addTag(TAG_PREFIX + release.tag)
+            .addTag(ASSET_TAG_PREFIX + assetIdentity(release))
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(workName(release), ExistingWorkPolicy.KEEP, request)
     }
 
-    fun cancel(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+    fun cancel(context: Context, release: AppRelease) {
+        val appContext = context.applicationContext
+        com.piperos.services.sdk.PiperServicesSdk.cancelUpdate(appContext, release.toServicesBundle()) { response ->
+            if (!response.ok) cancelFromServices(appContext, release)
+        }
     }
 
-    internal fun downloadNotification(context: Context, tag: String, percent: Int, completed: Boolean): android.app.Notification {
+    internal fun cancelFromServices(context: Context, release: AppRelease) {
+        WorkManager.getInstance(context).cancelUniqueWork(workName(release))
+    }
+
+    private fun AppRelease.toServicesBundle() = Bundle().apply {
+        putString("release_tag", tag)
+        putString("title", title)
+        putString("description", description)
+        putString("published", published)
+        putString("asset_url", assetUrl)
+        putLong("asset_size", assetSize)
+        putString("asset_digest", assetDigest)
+        putBoolean(KEY_ALLOW_SAME_VERSION, allowSameVersionInstall)
+        putString("v4_signature_url", v4SignatureUrl)
+        putLong("v4_signature_size", v4SignatureSize)
+        putString("v4_signature_digest", v4SignatureDigest)
+    }
+
+    internal fun downloadNotification(context: Context, release: AppRelease, percent: Int, completed: Boolean): android.app.Notification {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(NotificationChannel(
@@ -72,14 +121,14 @@ internal object AppUpdateDownload {
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            NOTIFICATION_ID,
+            notificationId(release),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_update_notification)
-            .setContentTitle(if (completed) context.getString(R.string.update_download_ready_title, tag)
-                else context.getString(R.string.update_download_running_title, tag))
+            .setContentTitle(if (completed) context.getString(R.string.update_download_ready_title, release.tag)
+                else context.getString(R.string.update_download_running_title, release.tag))
             .setContentText(if (completed) context.getString(R.string.update_download_ready_text)
                 else context.getString(R.string.update_download_running_text, percent))
             .setProgress(100, percent.coerceIn(0, 100), !completed)
@@ -101,6 +150,11 @@ internal class AppUpdateDownloadWorker(
     }
 
     override suspend fun doWork(): Result {
+        if (!com.piperos.services.sdk.PiperServicesSdk.checkNow(applicationContext).available) {
+            return Result.failure(
+                Data.Builder().putString(AppUpdateDownload.KEY_ERROR, "PiperOS SDK + Services chưa sẵn sàng").build()
+            )
+        }
         val tag = inputData.getString(AppUpdateDownload.KEY_TAG)
             ?: return Result.failure(Data.Builder().putString(AppUpdateDownload.KEY_ERROR, "Thiếu mã phiên bản").build())
         val release = AppRelease(
@@ -111,10 +165,13 @@ internal class AppUpdateDownloadWorker(
             assetUrl = inputData.getString("asset_url"),
             assetSize = inputData.getLong("asset_size", 0L),
             assetDigest = inputData.getString("asset_digest"),
-            allowSameVersionInstall = inputData.getBoolean(AppUpdateDownload.KEY_ALLOW_SAME_VERSION, false)
+            allowSameVersionInstall = inputData.getBoolean(AppUpdateDownload.KEY_ALLOW_SAME_VERSION, false),
+            v4SignatureUrl = inputData.getString("v4_signature_url"),
+            v4SignatureSize = inputData.getLong("v4_signature_size", 0L),
+            v4SignatureDigest = inputData.getString("v4_signature_digest")
         )
         return try {
-            publishDownloadState(tag, 0)
+            publishDownloadState(release, 0)
             val file = try {
                 AppUpdateRepository.download(applicationContext, release) { bytes, total ->
                     val percent = if (total > 0) ((bytes * 100) / total).toInt().coerceIn(0, 100) else 0
@@ -124,7 +181,7 @@ internal class AppUpdateDownloadWorker(
                         .putLong(AppUpdateDownload.KEY_TOTAL, total)
                         .putInt(AppUpdateDownload.KEY_PERCENT, percent)
                         .build())
-                    publishDownloadState(tag, percent)
+                    publishDownloadState(release, percent)
                 }
             } catch (error: IOException) {
                 return if (runAttemptCount < MAX_AUTOMATIC_RETRIES) {
@@ -139,7 +196,7 @@ internal class AppUpdateDownloadWorker(
             withContext(Dispatchers.IO) {
                 AppUpdateRepository.verifyDownloadedApk(applicationContext, release, file)
             }
-            publishDownloadState(tag, 100, completed = true)
+            publishDownloadState(release, 100, completed = true)
             Result.success(Data.Builder()
                 .putString(AppUpdateDownload.KEY_TAG, tag)
                 .putString(AppUpdateDownload.KEY_APK_PATH, file.absolutePath)
@@ -155,8 +212,8 @@ internal class AppUpdateDownloadWorker(
         }
     }
 
-    private suspend fun publishDownloadState(tag: String, percent: Int, completed: Boolean = false) {
-        val notification = AppUpdateDownload.downloadNotification(applicationContext, tag, percent, completed)
+    private suspend fun publishDownloadState(release: AppRelease, percent: Int, completed: Boolean = false) {
+        val notification = AppUpdateDownload.downloadNotification(applicationContext, release, percent, completed)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             // Android 15+ may reject dataSync FGS for apps targeting future SDKs.
             // Keep this user-requested transfer as ordinary persistent WorkManager work there.
@@ -167,10 +224,10 @@ internal class AppUpdateDownloadWorker(
                 ) != PackageManager.PERMISSION_GRANTED
             ) return
             androidx.core.app.NotificationManagerCompat.from(applicationContext)
-                .notify(AppUpdateDownload.NOTIFICATION_ID, notification)
+                .notify(AppUpdateDownload.notificationId(release), notification)
         } else {
             setForeground(ForegroundInfo(
-                AppUpdateDownload.NOTIFICATION_ID,
+                AppUpdateDownload.notificationId(release),
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             ))

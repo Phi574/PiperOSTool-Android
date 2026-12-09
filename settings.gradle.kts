@@ -21,3 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "PiperOS Tool"
 include(":app")
+include(":piper-services-sdk")

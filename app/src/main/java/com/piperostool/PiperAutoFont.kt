@@ -3,7 +3,6 @@ package com.piperostool
 import android.app.Activity
 import android.app.Application
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Bundle
@@ -268,20 +267,21 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
         if (activity.isFinishing || activity.isDestroyed || routingAccountState) return
         when (state) {
             is AccountSessionState.Expired -> {
-                if (
-                    activity is LoginActivity ||
-                    activity is WelcomeActivity ||
-                    activity is SignupActivity ||
-                    activity is ForgotPassword ||
-                    activity is SplashScreenActivity
-                ) return
+                if (activity is SplashScreenActivity) return
                 routingAccountState = true
                 FirebaseAuth.getInstance().signOut()
-                activity.startActivity(Intent(activity, LoginActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                })
+                if (activity is BetaTwoFactorActivity ||
+                    activity is PhoneAssistantActivity ||
+                    activity is AccountProfileActivity ||
+                    activity is PasswordSecurityActivity ||
+                    activity is LinkedAccountsActivity ||
+                    activity is DeviceSessionsActivity
+                ) activity.finish()
+                routingAccountState = false
             }
-            AccountSessionState.Valid, AccountSessionState.Offline -> Unit
+            AccountSessionState.SignedOut,
+            AccountSessionState.Valid,
+            AccountSessionState.Offline -> Unit
         }
     }
 }

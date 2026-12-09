@@ -97,6 +97,7 @@ try {
         --v1-signing-enabled true `
         --v2-signing-enabled true `
         --v3-signing-enabled true `
+        --v4-signing-enabled true `
         --hybrid-min-sdk-version 37 `
         --ks $currentKeystore `
         --ks-key-alias $signing.keyAlias `
@@ -139,4 +140,15 @@ try {
     Remove-Item Env:PIPEROS_V32_PQC_KEY_PASSWORD -ErrorAction SilentlyContinue
 }
 
-Write-Output "Signed APK with V1/V2/V3/V3.1 fallback and V3.2 ML-DSA hybrid signing: $OutputPath"
+if (-not (Test-Path -LiteralPath "$OutputPath.idsig" -PathType Leaf)) {
+    throw "V4 sidecar was not created: $OutputPath.idsig"
+}
+& $apksigner verify --verbose --print-certs --v4-signature-file "$OutputPath.idsig" $OutputPath
+if ($LASTEXITCODE -ne 0) {
+    throw 'APK and V4 sidecar verification failed.'
+}
+$v2Check = & $apksigner verify --verbose --min-sdk-version 24 --max-sdk-version 27 $OutputPath 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or $v2Check -notmatch 'Verified using v2 scheme \(APK Signature Scheme v2\): true') {
+    throw 'V2 compatibility signature verification failed.'
+}
+Write-Output "Signed APK with V1/V2/V3/V3.1 fallback, V3.2 ML-DSA hybrid, and verified V4 sidecar: $OutputPath"

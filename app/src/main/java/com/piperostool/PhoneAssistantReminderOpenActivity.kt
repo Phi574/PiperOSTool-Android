@@ -8,6 +8,10 @@ import androidx.appcompat.app.AppCompatActivity
 class PhoneAssistantReminderOpenActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
+            finish()
+            return
+        }
         val category = intent.getStringExtra(EXTRA_CATEGORY).orEmpty()
         val key = intent.getStringExtra(EXTRA_EVENT_KEY).orEmpty()
         if (category == PhoneAssistantStore.INTERVAL_APPS || category == PhoneAssistantStore.INTERVAL_EMAIL) {

@@ -53,6 +53,12 @@ class HomeActivity : AppCompatActivity() {
     private var sessionChecksActive = false
     private var sessionCheckGeneration = 0
     private var leavingForAccountState = false
+    private val authStateListener = FirebaseAuth.AuthStateListener {
+        updateDrawerAccountAction()
+        if (FirebaseAuth.getInstance().currentUser != null && PhoneAssistantStore.enabled(this)) {
+            PhoneAssistantReminderScheduler.schedule(this)
+        }
+    }
 
     private var windowConfigJob: Job? = null
     private var currentWindowConfig: WindowConfig? = null
@@ -103,10 +109,13 @@ class HomeActivity : AppCompatActivity() {
 
         updateTabUI(currentTab)
         refreshThemeDependentChrome()
+        updateDrawerAccountAction()
+        currentWindowConfig?.let(::renderWindowConfig)
     }
 
     override fun onStart() {
         super.onStart()
+        FirebaseAuth.getInstance().addAuthStateListener(authStateListener)
         sessionChecksActive = true
         sessionCheckGeneration++
         leavingForAccountState = false
@@ -118,6 +127,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        FirebaseAuth.getInstance().removeAuthStateListener(authStateListener)
         sessionChecksActive = false
         sessionCheckGeneration++
         sessionHandler.removeCallbacks(sessionCheck)
@@ -191,13 +201,14 @@ class HomeActivity : AppCompatActivity() {
     private fun handleAccountState(state: AccountSessionState) {
         if (leavingForAccountState) return
         when (state) {
+            AccountSessionState.SignedOut -> updateDrawerAccountAction()
             AccountSessionState.Valid, AccountSessionState.Offline -> Unit
             is AccountSessionState.Expired -> {
                 leavingForAccountState = true
                 FirebaseAuth.getInstance().signOut()
-                startActivity(Intent(this, LoginActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                })
+                updateDrawerAccountAction()
+                currentWindowConfig?.let(::renderWindowConfig)
+                leavingForAccountState = false
             }
         }
     }
@@ -277,7 +288,31 @@ class HomeActivity : AppCompatActivity() {
             closeWindowDrawer { openSupport() }
         }
         findViewById<View>(R.id.btnHomeWindowLogout).setOnClickListener {
-            closeWindowDrawer { confirmLogout() }
+            if (FirebaseAuth.getInstance().currentUser == null) {
+                closeWindowDrawer {
+                    AccountAccessDialog.show(this) {
+                        updateDrawerAccountAction()
+                        currentWindowConfig?.let(::renderWindowConfig)
+                    }
+                }
+            } else {
+                closeWindowDrawer { confirmLogout() }
+            }
+        }
+        updateDrawerAccountAction()
+    }
+
+    private fun updateDrawerAccountAction() {
+        val button = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnHomeWindowLogout)
+        val signedIn = FirebaseAuth.getInstance().currentUser != null
+        button.setText(if (signedIn) R.string.auth_logout else R.string.home_window_guest_action)
+        button.setIconResource(if (signedIn) R.drawable.exit else R.drawable.user)
+        if (!signedIn) {
+            findViewById<View>(R.id.homeWindowProfile)?.visibility = View.GONE
+            findViewById<View>(R.id.homeWindowSecurity)?.visibility = View.GONE
+            findViewById<View>(R.id.dividerHomeProfileSecurity)?.visibility = View.GONE
+            findViewById<View>(R.id.dividerHomeSecuritySupport)?.visibility = View.GONE
+            PhoneAssistantReminderScheduler.cancel(applicationContext)
         }
     }
 
@@ -341,6 +376,8 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun renderWindowConfig(config: WindowConfig) {
+        updateDrawerAccountAction()
+        val signedIn = FirebaseAuth.getInstance().currentUser != null
         val profileItem = config.homeWindow.firstOrNull {
             it.id == "personal_info" &&
                     it.action == "personal_info" &&
@@ -366,7 +403,7 @@ class HomeActivity : AppCompatActivity() {
         }
 
         val profileVisible = bindHomeWindowRow(
-            item = profileItem,
+            item = profileItem.takeIf { signedIn },
             rowId = R.id.homeWindowProfile,
             titleId = R.id.titleHomeWindowProfile,
             summaryId = R.id.summaryHomeWindowProfile,
@@ -374,7 +411,7 @@ class HomeActivity : AppCompatActivity() {
             config = config
         )
         val securityVisible = bindHomeWindowRow(
-            item = securityItem,
+            item = securityItem.takeIf { signedIn },
             rowId = R.id.homeWindowSecurity,
             titleId = R.id.titleHomeWindowSecurity,
             summaryId = R.id.summaryHomeWindowSecurity,
@@ -557,11 +594,8 @@ class HomeActivity : AppCompatActivity() {
         ) {
             DeviceSessionManager.endCurrentSession(applicationContext) {
                 FirebaseAuth.getInstance().signOut()
-                startActivity(Intent(this, LoginActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TASK
-                })
-                finish()
+                updateDrawerAccountAction()
+                currentWindowConfig?.let(::renderWindowConfig)
             }
         }
     }

@@ -29,7 +29,10 @@ internal data class AppRelease(
     val assetUrl: String?,
     val assetSize: Long,
     val assetDigest: String?,
-    val allowSameVersionInstall: Boolean = false
+    val allowSameVersionInstall: Boolean = false,
+    val v4SignatureUrl: String? = null,
+    val v4SignatureSize: Long = 0L,
+    val v4SignatureDigest: String? = null
 )
 
 internal object AppUpdateRepository {
@@ -109,7 +112,7 @@ internal object AppUpdateRepository {
         val safeTag = release.tag.replace(Regex("[^A-Za-z0-9._-]"), "_").take(48)
         val digest = release.assetDigest?.removePrefix("sha256:")
             ?.takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
-            ?.take(12) ?: release.assetSize.toString()
+            ?: release.assetSize.toString()
         return "PiperOS-Tool-$safeTag-$digest.apk"
     }
 
@@ -150,16 +153,27 @@ internal object AppUpdateRepository {
                 val tag = item.optString("tag_name")
                 if (item.optBoolean("draft") || version(tag) == null) return@mapNotNull null
                 val assets = item.optJSONArray("assets") ?: JSONArray()
-                val asset = (0 until assets.length()).map { assets.getJSONObject(it) }
+                val assetItems = (0 until assets.length()).map { assets.getJSONObject(it) }
+                val asset = assetItems
                     .firstOrNull { candidate ->
                         candidate.optString("name").endsWith(".apk", ignoreCase = true) &&
                             candidate.optString("browser_download_url").startsWith(ASSET_PREFIX)
                     }
+                val v4Signature = asset?.let { apk ->
+                    val expectedName = apk.optString("name") + ".idsig"
+                    assetItems.firstOrNull { candidate ->
+                        candidate.optString("name").equals(expectedName, ignoreCase = true) &&
+                            candidate.optString("browser_download_url").startsWith(ASSET_PREFIX)
+                    }
+                }
                 AppRelease(tag, item.optString("name").ifBlank { tag },
                     item.optString("body").ifBlank { "Bản phát hành $tag" },
                     item.optString("published_at").take(10),
                     asset?.optString("browser_download_url"), asset?.optLong("size") ?: 0L,
-                    asset?.optString("digest")?.takeIf { it.startsWith("sha256:") })
+                    asset?.optString("digest")?.takeIf { it.startsWith("sha256:") },
+                    v4SignatureUrl = v4Signature?.optString("browser_download_url"),
+                    v4SignatureSize = v4Signature?.optLong("size") ?: 0L,
+                    v4SignatureDigest = v4Signature?.optString("digest")?.takeIf { it.startsWith("sha256:") })
             }
             if (json.length() < 100) break
         }
@@ -205,7 +219,15 @@ internal object AppUpdateRepository {
         }
         if (html.length > 2_000_000) return release
         val asset = parseExpandedAssets(release.tag, html) ?: return release
-        return release.copy(assetUrl = asset.first, assetSize = 0L, assetDigest = asset.second)
+        val v4Signature = parseExpandedV4Signature(release.tag, html, asset.first)
+        return release.copy(
+            assetUrl = asset.first,
+            assetSize = 0L,
+            assetDigest = asset.second,
+            v4SignatureUrl = v4Signature,
+            v4SignatureSize = 0L,
+            v4SignatureDigest = null
+        )
     }
 
     internal fun parseAtomFeed(xml: String): List<AppRelease> =
@@ -245,6 +267,16 @@ internal object AppUpdateRepository {
         return ("https://github.com" + decodeXml(path.groupValues[1])) to digest?.let { "sha256:$it" }
     }
 
+    internal fun parseExpandedV4Signature(tag: String, html: String, apkUrl: String? = null): String? {
+        val expectedName = apkUrl?.substringAfterLast('/')?.plus(".idsig")
+        val path = Regex("href=[\\\"'](/Phi574/PiperOSTool-Android/releases/download/([^/]+)/([^\\\"']+\\.apk\\.idsig))[\\\"']",
+            RegexOption.IGNORE_CASE).findAll(html).firstOrNull { match ->
+            decodeXml(match.groupValues[2]).equals(tag, ignoreCase = true) &&
+                (expectedName == null || decodeXml(match.groupValues[3]).equals(expectedName, ignoreCase = true))
+        } ?: return null
+        return "https://github.com" + decodeXml(path.groupValues[1])
+    }
+
     private fun decodeXml(value: String): String = value
         .replace("&lt;", "<", ignoreCase = true)
         .replace("&gt;", ">", ignoreCase = true)
@@ -258,6 +290,8 @@ internal object AppUpdateRepository {
             val url = release.assetUrl ?: throw IOException("Bản phát hành chưa có tệp APK")
             if (!url.startsWith(ASSET_PREFIX)) throw IOException("Đường dẫn APK không thuộc kho phát hành chính thức")
             if (release.assetSize < 0 || release.assetSize > MAX_APK_BYTES) throw IOException("Dung lượng APK không hợp lệ")
+            if (requiresV4Signature(release.tag) && release.v4SignatureUrl == null)
+                throw IOException("Bản 4.x chưa có tệp chữ ký APK V4 (.idsig) đi kèm")
             val directory = File(context.filesDir, "app-update").apply { mkdirs() }
             val complete = File(directory, apkFileName(release))
             val partial = File(directory, "${complete.name}.part")
@@ -298,28 +332,89 @@ internal object AppUpdateRepository {
                 if (expected != null && !actual.equals(expected, ignoreCase = true))
                     throw IOException("Mã SHA-256 của APK không khớp với GitHub")
                 if (!partial.renameTo(complete)) throw IOException("Không thể lưu APK đã tải")
-                directory.listFiles()?.filter { candidate ->
-                    candidate != complete && (candidate.name.endsWith(".apk") || candidate.name.endsWith(".apk.part"))
-                }?.forEach { it.delete() }
+                release.v4SignatureUrl?.let { signatureUrl ->
+                    downloadV4Signature(release, signatureUrl, complete)
+                }
                 withContext(Dispatchers.Main) { onProgress(bytes, totalSize) }
                 complete
             } catch (error: Exception) {
                 partial.delete()
+                if (error !is kotlinx.coroutines.CancellationException) {
+                    complete.delete()
+                    File(complete.parentFile, "${complete.name}.idsig").delete()
+                    File(complete.parentFile, "${complete.name}.idsig.part").delete()
+                }
                 throw error
             } finally {
                 connection.disconnect()
             }
         }
 
+    private suspend fun downloadV4Signature(release: AppRelease, url: String, apk: File) {
+        if (!url.startsWith(ASSET_PREFIX)) throw IOException("Đường dẫn chữ ký V4 không thuộc kho phát hành chính thức")
+        if (release.v4SignatureSize < 0 || release.v4SignatureSize > MAX_V4_SIGNATURE_BYTES)
+            throw IOException("Dung lượng chữ ký V4 không hợp lệ")
+        val complete = File(apk.parentFile, "${apk.name}.idsig")
+        val partial = File(apk.parentFile, "${complete.name}.part")
+        partial.delete()
+        complete.delete()
+        val connection = open(url)
+        try {
+            if (connection.responseCode != 200) throw IOException("Tải chữ ký V4 thất bại: HTTP ${connection.responseCode}")
+            val expectedLength = connection.contentLengthLong
+            val totalSize = release.v4SignatureSize.takeIf { it > 0 } ?: expectedLength
+            if (totalSize <= 0 || totalSize > MAX_V4_SIGNATURE_BYTES || expectedLength > MAX_V4_SIGNATURE_BYTES ||
+                (expectedLength > 0 && release.v4SignatureSize > 0 && expectedLength != release.v4SignatureSize)
+            ) throw IOException("Dung lượng chữ ký V4 khác thông tin bản phát hành")
+            val digest = MessageDigest.getInstance("SHA-256")
+            var bytes = 0L
+            connection.inputStream.use { source ->
+                partial.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        bytes += count
+                        if (bytes > MAX_V4_SIGNATURE_BYTES) throw IOException("Tệp chữ ký V4 vượt giới hạn dung lượng")
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            if (bytes != totalSize) throw IOException("Tệp chữ ký V4 tải chưa đủ: $bytes/$totalSize byte")
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            val expected = release.v4SignatureDigest?.removePrefix("sha256:")
+            if (expected != null && !actual.equals(expected, ignoreCase = true))
+                throw IOException("Mã SHA-256 của chữ ký V4 không khớp với GitHub")
+            if (!partial.renameTo(complete)) throw IOException("Không thể lưu chữ ký V4 đã tải")
+        } catch (error: Exception) {
+            partial.delete()
+            complete.delete()
+            throw error
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun requiresV4Signature(tag: String): Boolean = version(tag)?.major?.let { it >= 4 } == true
+
     fun verifyDownloadedApk(context: Context, release: AppRelease, file: File) {
         val platformApi = Build.VERSION.SDK_INT
-        val verifier = ApkVerifier.Builder(file)
+        val v4SignatureFile = File(file.parentFile, "${file.name}.idsig")
+        if (requiresV4Signature(release.tag) && release.v4SignatureUrl == null)
+            throw IOException("Bản 4.x thiếu thông tin tải chữ ký APK V4")
+        if (release.v4SignatureUrl != null && !v4SignatureFile.isFile)
+            throw IOException("Thiếu tệp chữ ký V4 đi kèm APK")
+        val verifierBuilder = ApkVerifier.Builder(file)
             .setMinCheckedPlatformVersion(platformApi)
             .setMaxCheckedPlatformVersion(platformApi)
-            .build()
-            .verify()
+        if (v4SignatureFile.isFile) verifierBuilder.setV4SignatureFile(v4SignatureFile)
+        val verifier = verifierBuilder.build().verify()
         if (!verifier.isVerified || verifier.signerCertificates.isEmpty())
             throw IOException("APK bị sửa đổi hoặc chữ ký APK không hợp lệ")
+        if (v4SignatureFile.isFile && !verifier.isVerifiedUsingV4Scheme)
+            throw IOException("Tệp chữ ký V4 không hợp lệ hoặc không khớp signer V2/V3 của APK")
         val checkedSchemes = ApkSignatureSchemeChecker.verifyRequired(file)
         val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
             ?: throw IOException("Tệp tải xuống không phải APK hợp lệ")
@@ -365,14 +460,29 @@ internal object AppUpdateRepository {
             throw IOException("Phiên bản trong APK không khớp với bản phát hành ${release.tag}")
     }
 
-    fun downloadedApk(context: Context, release: AppRelease): File =
-        File(File(context.filesDir, "app-update"), apkFileName(release))
+    fun downloadedApk(context: Context, release: AppRelease): File {
+        val directory = File(context.filesDir, "app-update")
+        val current = File(directory, apkFileName(release))
+        if (current.isFile) return current
+        // Keep downloads made by earlier updater versions usable during migration.
+        return File(directory, legacyApkFileName(release))
+    }
 
     fun deleteDownloadedApk(context: Context, release: AppRelease): Boolean {
-        val file = downloadedApk(context, release)
-        val partial = File(file.parentFile, "${file.name}.part")
-        val partialDeleted = !partial.exists() || partial.delete()
-        return (!file.exists() || file.delete()) && partialDeleted
+        val directory = File(context.filesDir, "app-update")
+        val apkNames = setOf(apkFileName(release), legacyApkFileName(release))
+        val related = apkNames.flatMap { name ->
+            listOf(name, "$name.part", "$name.idsig", "$name.idsig.part").map { File(directory, it) }
+        }
+        return related.all { !it.exists() || it.delete() }
+    }
+
+    private fun legacyApkFileName(release: AppRelease): String {
+        val safeTag = release.tag.replace(Regex("[^A-Za-z0-9._-]"), "_").take(48)
+        val digestPrefix = release.assetDigest?.removePrefix("sha256:")
+            ?.takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
+            ?.take(12) ?: release.assetSize.toString()
+        return "PiperOS-Tool-$safeTag-$digestPrefix.apk"
     }
 
     fun deleteDownloadedApksForTag(context: Context, tag: String): Boolean {
@@ -380,7 +490,8 @@ internal object AppUpdateRepository {
         val directory = File(context.filesDir, "app-update")
         val cached = directory.listFiles()?.filter { file ->
             file.name.startsWith("PiperOS-Tool-$safeTag-") &&
-                (file.name.endsWith(".apk", ignoreCase = true) || file.name.endsWith(".apk.part", ignoreCase = true))
+                listOf(".apk", ".apk.part", ".apk.idsig", ".apk.idsig.part")
+                    .any { file.name.endsWith(it, ignoreCase = true) }
         }.orEmpty()
         return cached.all { !it.exists() || it.delete() }
     }
@@ -394,4 +505,6 @@ internal object AppUpdateRepository {
         setRequestProperty("Accept", "application/vnd.github+json")
         setRequestProperty("User-Agent", "PiperOS-Tool-Updater")
     }
+
+    private const val MAX_V4_SIGNATURE_BYTES = 32L * 1024 * 1024
 }

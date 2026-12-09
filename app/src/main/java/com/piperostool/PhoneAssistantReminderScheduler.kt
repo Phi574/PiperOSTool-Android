@@ -26,6 +26,34 @@ object PhoneAssistantReminderScheduler {
     private const val PERIOD_MS = 15L * 60L * 1000L
 
     fun schedule(context: Context) {
+        val appContext = context.applicationContext
+        com.piperos.services.sdk.PiperServicesSdk.refreshPhoneAssistant(appContext) { response ->
+            if (!response.ok) cancelLocally(appContext)
+        }
+    }
+
+    fun cancel(context: Context) {
+        val appContext = context.applicationContext
+        com.piperos.services.sdk.PiperServicesSdk.refreshPhoneAssistant(appContext) { response ->
+            if (!response.ok) cancelLocally(appContext)
+        }
+    }
+
+    internal fun reconcileFromServices(context: Context) {
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null ||
+            !PhoneAssistantStore.enabled(context)
+        ) {
+            cancelLocally(context)
+        } else {
+            scheduleLocally(context)
+        }
+    }
+
+    private fun scheduleLocally(context: Context) {
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
+            cancelLocally(context)
+            return
+        }
         if (!PhoneAssistantStore.enabled(context)) return
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val intent = Intent(context, PhoneAssistantReminderReceiver::class.java)
@@ -63,7 +91,7 @@ object PhoneAssistantReminderScheduler {
         return target.timeInMillis - now
     }
 
-    fun cancel(context: Context) {
+    private fun cancelLocally(context: Context) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val pending = PendingIntent.getBroadcast(
             context,
@@ -76,6 +104,11 @@ object PhoneAssistantReminderScheduler {
     }
 
     internal fun runChecks(context: Context) {
+        if (!com.piperos.services.sdk.PiperServicesSdk.checkNow(context).available) {
+            cancelLocally(context)
+            return
+        }
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) return
         if (!PhoneAssistantStore.enabled(context)) return
         createChannel(context)
         if (!PhoneAssistantStore.notificationsAllowedForThisApp(context) ||
@@ -211,9 +244,10 @@ object PhoneAssistantReminderScheduler {
                 } else context.getString(R.string.phone_assistant_missed_call_body, sender)
                 val reminder = PhoneAssistantStore.applyRandomTemplate(
                     context,
-                    context.getString(R.string.phone_assistant_missed_call_title),
+                    context.getString(R.string.phone_assistant_missed_call_title_from, sender),
                     body,
                     app = context.getString(R.string.phone_assistant_title),
+                    eventType = context.getString(R.string.phone_assistant_event_type_call),
                     sender = sender,
                     phone = call.number,
                     summary = "",
@@ -282,9 +316,10 @@ object PhoneAssistantReminderScheduler {
                 } else context.getString(R.string.phone_assistant_sms_body, sender)
                 val reminder = PhoneAssistantStore.applyRandomTemplate(
                     context,
-                    context.getString(R.string.phone_assistant_sms_title),
+                    context.getString(R.string.phone_assistant_sms_title_from, sender),
                     body,
                     app = context.getString(R.string.phone_assistant_category_sms),
+                    eventType = context.getString(R.string.phone_assistant_event_type_message),
                     sender = sender,
                     phone = message.address,
                     summary = message.body,
@@ -347,37 +382,43 @@ object PhoneAssistantReminderScheduler {
             .filter { it.packageName in packages }
             .forEach { event ->
                 val packageName = event.packageName
-                val email = packageName == "com.google.android.gm" || packageName.contains("mail", true) || packageName.contains("gmail", true) ||
-                    packageName.contains("outlook", true) || packageName.contains("proton", true)
+                val kind = PhoneAssistantResponseCatalog.notificationKind(packageName, event.notificationCategory)
+                val email = kind == "email"
                 val category = if (email) PhoneAssistantStore.INTERVAL_EMAIL else PhoneAssistantStore.INTERVAL_APPS
                 val minutes = PhoneAssistantStore.reminderInterval(context, category, packageName)
                 if (System.currentTimeMillis() - event.postedAt < TimeUnit.MINUTES.toMillis(minutes.toLong())) return@forEach
                 if (event.lastRemindedAt > 0 && System.currentTimeMillis() - event.lastRemindedAt < TimeUnit.MINUTES.toMillis(minutes.toLong())) return@forEach
                 val label = labels[packageName] ?: packageName
-                val title = if (PhoneAssistantStore.advancedEnabled(context)) {
-                    context.getString(R.string.phone_assistant_app_context_title)
-                } else if (event.title.isNotBlank()) event.title else label
-                val summary = if (PhoneAssistantStore.showNotificationPreview(context, packageName) && event.text.isNotBlank()) {
-                    event.text
-                } else context.getString(R.string.phone_assistant_app_reminder_body, label)
-                val fallbackBody = if (PhoneAssistantStore.advancedEnabled(context)) {
-                    context.getString(
-                        R.string.phone_assistant_app_context_body,
-                        PhoneAssistantStore.periodOfDay(context, event.postedAt),
-                        PhoneAssistantStore.formattedEventTime(context, event.postedAt),
-                        label,
-                        summary
-                    )
-                } else summary
+                val advanced = PhoneAssistantStore.advancedEnabled(context)
+                val previewAllowed = PhoneAssistantStore.showNotificationPreview(context, packageName)
+                val sender = event.title.takeIf { previewAllowed }.orEmpty()
+                val summary = event.text.takeIf { previewAllowed }.orEmpty()
+                val (title, fallbackBody) = PhoneAssistantResponseCatalog.appNotificationReminder(
+                    context = context,
+                    packageName = packageName,
+                    appLabel = label,
+                    notificationCategory = event.notificationCategory,
+                    sender = sender,
+                    content = summary,
+                    eventAt = event.postedAt,
+                    advanced = advanced,
+                    followUp = advanced && event.lastRemindedAt > 0
+                )
+                val minutesSince = TimeUnit.MILLISECONDS.toMinutes(
+                    (System.currentTimeMillis() - event.postedAt).coerceAtLeast(0)
+                ).toInt()
                 val reminder = PhoneAssistantStore.applyRandomTemplate(
                     context,
                     title,
                     fallbackBody,
                     app = label,
-                    sender = event.title.ifBlank { label },
+                    eventType = PhoneAssistantResponseCatalog.notificationKindLabel(context, packageName, event.notificationCategory),
+                    sender = sender.ifBlank { label },
                     phone = "",
-                    summary = event.text.ifBlank { summary },
-                    eventAt = event.postedAt
+                    summary = summary,
+                    eventAt = event.postedAt,
+                    count = if (event.lastRemindedAt > 0) 2 else 1,
+                    minutes = minutesSince
                 )
                 val launch = packageManagerLaunchIntent(context, packageName)
                 postReminder(context, event.key.hashCode(), reminder.first, reminder.second, launch, category, event.key)

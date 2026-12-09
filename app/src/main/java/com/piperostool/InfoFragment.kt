@@ -99,10 +99,14 @@ class InfoFragment : Fragment() {
         applySectionAccentBars(view)
         showHealthItems(view, listOf(
             InfoHealthItem("internet", getString(R.string.info_health_internet_title), getString(R.string.info_health_check_prompt), InfoHealthState.CHECKING),
-            InfoHealthItem("github", getString(R.string.info_health_github_title), getString(R.string.info_health_not_checked), InfoHealthState.CHECKING),
-            InfoHealthItem("firebase", getString(R.string.info_health_firebase_title), getString(R.string.info_health_not_checked), InfoHealthState.CHECKING),
-            InfoHealthItem("google_play", getString(R.string.info_health_google_play_title), getString(R.string.info_health_not_checked), InfoHealthState.CHECKING)
-        ))
+            InfoHealthItem("github", getString(R.string.info_health_github_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING),
+            InfoHealthItem("firebase", getString(R.string.info_health_firebase_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING),
+            InfoHealthItem("google_play", getString(R.string.info_health_google_play_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING)
+        ), R.id.infoHealthRows)
+        showHealthItems(view, listOf(
+            InfoHealthItem("piper_sdk", getString(R.string.info_health_piper_sdk_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING),
+            InfoHealthItem("piper_services", getString(R.string.info_health_piper_services_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING)
+        ), R.id.infoPiperServicesRows)
         refreshHealth(view)
     }
 
@@ -144,7 +148,7 @@ class InfoFragment : Fragment() {
     private fun applySectionAccentBars(root: View) {
         val accent = PiperModernUi.accentColor(root.context)
         val density = root.resources.displayMetrics.density
-        listOf(R.id.infoHealthAccentBar, R.id.infoPiperAccentBar).forEach { id ->
+        listOf(R.id.infoHealthAccentBar, R.id.infoPiperServicesAccentBar, R.id.infoPiperAccentBar).forEach { id ->
             root.findViewById<View>(id)?.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 setColor(accent)
@@ -439,19 +443,32 @@ class InfoFragment : Fragment() {
         val button = root.findViewById<MaterialButton>(R.id.btnRefreshInfoHealth)
         button.isEnabled = false
         button.setText(R.string.info_health_button_checking)
-        InfoConnectivityChecker.check(requireContext()) { items ->
-            if (!isAdded || view !== root) return@check
-            healthCheckRunning = false
-            button.isEnabled = true
-            button.setText(R.string.info_health_button_refresh)
-            latestHealthItems = items
-            root.findViewById<TextView>(R.id.tvInfoHealthCheckedAt).text = getString(R.string.info_health_checked_at, SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
-            showHealthItems(root, items)
-        }
+        InfoConnectivityChecker.check(
+            requireContext(),
+            onUpdate = update@{ _, items ->
+                if (!isAdded || view !== root) return@update
+                latestHealthItems = items
+                showHealthItems(root, items.filterNot { it.id == "piper_sdk" || it.id == "piper_services" }, R.id.infoHealthRows)
+                showHealthItems(root, items.filter { it.id == "piper_sdk" || it.id == "piper_services" }, R.id.infoPiperServicesRows)
+            },
+            onComplete = complete@{ items ->
+                if (!isAdded || view !== root) return@complete
+                healthCheckRunning = false
+                button.isEnabled = true
+                button.setText(R.string.info_health_button_refresh)
+                latestHealthItems = items
+                root.findViewById<TextView>(R.id.tvInfoHealthCheckedAt).text = getString(
+                    R.string.info_health_checked_at,
+                    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                )
+                showHealthItems(root, items.filterNot { it.id == "piper_sdk" || it.id == "piper_services" }, R.id.infoHealthRows)
+                showHealthItems(root, items.filter { it.id == "piper_sdk" || it.id == "piper_services" }, R.id.infoPiperServicesRows)
+            }
+        )
     }
 
-    private fun showHealthItems(root: View, items: List<InfoHealthItem>) {
-        val container = root.findViewById<LinearLayout>(R.id.infoHealthRows)
+    private fun showHealthItems(root: View, items: List<InfoHealthItem>, containerId: Int = R.id.infoHealthRows) {
+        val container = root.findViewById<LinearLayout>(containerId)
         container.removeAllViews()
         items.forEach { item ->
             val row = LinearLayout(requireContext()).apply {
@@ -487,6 +504,7 @@ class InfoFragment : Fragment() {
             val stateLabel = TextView(requireContext()).apply {
                 text = getString(when (item.state) {
                     InfoHealthState.CHECKING -> R.string.info_health_state_checking
+                    InfoHealthState.WAITING -> R.string.info_health_state_waiting
                     InfoHealthState.HEALTHY -> R.string.info_health_state_healthy
                     InfoHealthState.SLOW -> R.string.info_health_state_slow
                     InfoHealthState.WARNING -> R.string.info_health_state_warning
@@ -533,6 +551,7 @@ class InfoFragment : Fragment() {
 
     private fun stateColor(state: InfoHealthState): Int = when (state) {
         InfoHealthState.CHECKING -> color("#94A3B8")
+        InfoHealthState.WAITING -> color("#64748B")
         InfoHealthState.HEALTHY -> color("#22C55E")
         InfoHealthState.SLOW -> color("#F59E0B")
         InfoHealthState.WARNING -> color("#F59E0B")

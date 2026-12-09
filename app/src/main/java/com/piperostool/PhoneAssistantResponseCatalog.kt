@@ -1,12 +1,142 @@
 package com.piperostool
 
 import android.content.Context
+import android.app.Notification
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.Locale
 
 internal object PhoneAssistantResponseCatalog {
     @Volatile private var cached: JSONObject? = null
+
+    fun appNotificationReminder(
+        context: Context,
+        packageName: String,
+        appLabel: String,
+        notificationCategory: String,
+        sender: String,
+        content: String,
+        eventAt: Long,
+        advanced: Boolean,
+        followUp: Boolean
+    ): Pair<String, String> {
+        val kind = notificationKind(packageName, notificationCategory)
+        val root = load(context)?.optJSONObject("app_notification")
+        val locales = context.resources.configuration.locales
+        val appLocale = if (locales.isEmpty) Locale.getDefault() else locales[0]
+        val language = if (appLocale.language.startsWith("en", ignoreCase = true)) "en" else "vi"
+        val templateSet = root?.optJSONObject(language)?.optJSONObject(kind)
+            ?: root?.optJSONObject("vi")?.optJSONObject(kind)
+        val titleRes = when (kind) {
+            "message" -> R.string.phone_assistant_notification_message_title
+            "social" -> R.string.phone_assistant_notification_social_title
+            "email" -> R.string.phone_assistant_notification_email_title
+            else -> R.string.phone_assistant_notification_generic_title
+        }
+        val titleTemplate = templateSet?.optString("title")?.takeIf(String::isNotBlank)
+            ?: context.getString(titleRes, appLabel)
+        val cleanSender = sender.trim().takeIf {
+            it.isNotBlank() && !it.equals(appLabel, ignoreCase = true) && !it.equals(packageName, ignoreCase = true)
+        } ?: context.getString(R.string.phone_assistant_notification_unknown_sender)
+        val cleanContent = content.trim().take(260)
+        val bucket = when {
+            !advanced -> "basic"
+            followUp && cleanContent.isNotBlank() -> "follow_up_with_content"
+            followUp -> "follow_up_without_content"
+            cleanContent.isNotBlank() -> "with_content"
+            else -> "without_content"
+        }
+        val period = PhoneAssistantStore.periodOfDay(context, eventAt)
+        val time = PhoneAssistantStore.formattedEventTime(context, eventAt)
+        val profile = PhoneAssistantStore.profile(context)
+        fun String.expand(): String = replace("{app}", appLabel)
+            .replace("{event_type}", context.getString(notificationTypeLabel(kind)))
+            .replace("{sender}", cleanSender)
+            .replace("{summary}", cleanContent)
+            .replace("{content}", cleanContent)
+            .replace("{time}", time)
+            .replace("{period}", period)
+            .replace("{name}", profile.firstName.ifBlank { context.getString(R.string.phone_assistant_you) })
+            .replace("{full_name}", profile.fullName.ifBlank { context.getString(R.string.phone_assistant_you) })
+            .replace("{gender}", PhoneAssistantStore.genderLabel(context, profile.gender))
+            .replace("{age}", profile.age.takeIf { it > 0 }?.toString().orEmpty())
+            .trim()
+
+        val template = strings(templateSet, bucket).randomOrNull()
+        val fallbackBody = when {
+            !advanced -> context.getString(
+                R.string.phone_assistant_notification_basic_body,
+                appLabel,
+                context.getString(notificationTypeLabel(kind))
+            )
+            followUp -> context.getString(
+                R.string.phone_assistant_notification_follow_up_body,
+                context.getString(notificationTypeLabel(kind)),
+                cleanSender
+            )
+            cleanContent.isNotBlank() -> context.getString(
+                R.string.phone_assistant_notification_context_body,
+                period,
+                time,
+                cleanSender,
+                appLabel,
+                cleanContent
+            )
+            else -> context.getString(R.string.phone_assistant_notification_no_preview_body, period, time, appLabel)
+        }
+        val body = template?.expand()?.takeIf(String::isNotBlank) ?: fallbackBody
+        return titleTemplate.expand() to body.toTtsFriendlyText()
+    }
+
+    fun notificationTypeLabel(kind: String): Int = when (kind) {
+        "message" -> R.string.phone_assistant_event_type_message
+        "social" -> R.string.phone_assistant_event_type_social
+        "email" -> R.string.phone_assistant_event_type_email
+        else -> R.string.phone_assistant_event_type_notification
+    }
+
+    fun notificationKind(packageName: String, notificationCategory: String): String {
+        val packageId = packageName.lowercase(Locale.ROOT)
+        val category = notificationCategory.lowercase(Locale.ROOT)
+        if (category == Notification.CATEGORY_EMAIL || packageId.contains("gmail") || packageId == "com.google.android.gm" ||
+            packageId.contains("outlook") || packageId.contains("proton") || packageId.contains("mail") || packageId.contains("yahoo.mail")
+        ) return "email"
+        if (category == Notification.CATEGORY_MESSAGE || packageId in MESSAGING_PACKAGES ||
+            listOf("messenger", "zalo", "whatsapp", "telegram", "signal", "viber", "wechat", "line", "discord", "slack")
+                .any { token -> packageId.contains(token) }
+        ) return "message"
+        if (category == "social" || packageId in SOCIAL_PACKAGES ||
+            listOf("instagram", "tiktok", "twitter", "facebook", "snapchat", "pinterest")
+                .any { token -> packageId.contains(token) }
+        ) return "social"
+        return "generic"
+    }
+
+    fun notificationKindLabel(context: Context, packageName: String, notificationCategory: String): String =
+        context.getString(notificationTypeLabel(notificationKind(packageName, notificationCategory)))
+
+    private val MESSAGING_PACKAGES = setOf(
+        "com.facebook.orca",
+        "com.zing.zalo",
+        "com.whatsapp",
+        "org.telegram.messenger",
+        "org.thoughtcrime.securesms",
+        "com.viber.voip",
+        "com.tencent.mm",
+        "jp.naver.line.android",
+        "com.discord",
+        "com.google.android.apps.messaging"
+    )
+
+    private val SOCIAL_PACKAGES = setOf(
+        "com.facebook.katana",
+        "com.instagram.android",
+        "com.zhiliaoapp.musically",
+        "com.twitter.android",
+        "com.snapchat.android",
+        "com.pinterest"
+    )
 
     fun missedCall(
         context: Context,

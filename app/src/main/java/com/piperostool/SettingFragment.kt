@@ -202,13 +202,7 @@ class SettingFragment : Fragment() {
         ) {
                 DeviceSessionManager.endCurrentSession(requireContext()) {
                     auth.signOut()
-                    startActivity(
-                        Intent(requireContext(), LoginActivity::class.java).apply {
-                            flags =
-                                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                        }
-                    )
-                    requireActivity().finish()
+                    Toast.makeText(requireContext(), R.string.auth_logout, Toast.LENGTH_SHORT).show()
                 }
         }
     }

@@ -78,5 +78,99 @@
         "Nhắc nhẹ lần 2: Cuộc gọi nhỡ của {caller} vẫn đang nằm chình ình ở đây đợi b xử lý từ lúc {time} r đó!"
       ]
     }
+  },
+  "app_notification": {
+    "vi": {
+      "message": {
+        "title": "Tin nhắn chưa xem trên {app}",
+        "basic": ["Bạn có tin nhắn chưa xem trên {app}. Chạm để mở ứng dụng."],
+        "with_content": [
+          "Vào khoảng {time} ({period}), {sender} nhắn trên {app}: “{summary}”. Chạm để mở cuộc trò chuyện.",
+          "{sender} gửi tin nhắn qua {app} lúc {time}: “{summary}”. Bạn xem thử nhé."
+        ],
+        "without_content": ["Khoảng {time} ({period}), bạn có tin nhắn chưa xem trên {app}. Chạm để mở cuộc trò chuyện."],
+        "follow_up_with_content": ["Tin nhắn từ {sender} trên {app} lúc {time} vẫn chưa được mở: “{summary}”. Chạm để xem lại."],
+        "follow_up_without_content": ["Bạn vẫn còn tin nhắn chưa xem trên {app} từ {period} lúc {time}. Chạm để mở cuộc trò chuyện."]
+      },
+      "social": {
+        "title": "Cập nhật chưa xem trên {app}",
+        "basic": ["Bạn có cập nhật chưa xem trên {app}. Chạm để mở ứng dụng."],
+        "with_content": [
+          "Vào khoảng {time} ({period}), {sender} có cập nhật trên {app}: “{summary}”. Chạm để xem.",
+          "{app} có cập nhật từ {sender} lúc {time}: “{summary}”. Bạn muốn kiểm tra không?"
+        ],
+        "without_content": ["Khoảng {time} ({period}), bạn có cập nhật chưa xem trên {app}. Chạm để mở ứng dụng."],
+        "follow_up_with_content": ["Cập nhật từ {sender} trên {app} lúc {time} vẫn chưa được xem: “{summary}”. Chạm để mở lại."],
+        "follow_up_without_content": ["Cập nhật trên {app} từ {period} lúc {time} vẫn đang chờ bạn xem."]
+      },
+      "email": {
+        "title": "Email chưa xem trong {app}",
+        "basic": ["Bạn có email chưa xem trong {app}. Chạm để mở hộp thư."],
+        "with_content": [
+          "Vào khoảng {time} ({period}), bạn nhận email từ {sender} trong {app}: “{summary}”. Chạm để mở email.",
+          "Email từ {sender} đến lúc {time} với nội dung “{summary}” vẫn chưa được xem."
+        ],
+        "without_content": ["Khoảng {time} ({period}), bạn có email chưa xem trong {app}. Chạm để mở hộp thư."],
+        "follow_up_with_content": ["Email từ {sender} trong {app} lúc {time} vẫn chưa được mở: “{summary}”."],
+        "follow_up_without_content": ["Bạn vẫn còn email chưa xem trong {app} từ {period} lúc {time}. Chạm để kiểm tra."]
+      },
+      "generic": {
+        "title": "Thông báo chưa xem từ {app}",
+        "basic": ["Bạn có thông báo chưa xem từ {app}. Chạm để mở ứng dụng."],
+        "with_content": [
+          "Vào khoảng {time} ({period}), {sender} gửi thông báo trên {app}: “{summary}”. Chạm để xem chi tiết.",
+          "Thông báo trên {app} lúc {time}: “{summary}”. Có vẻ bạn chưa mở, chạm để kiểm tra nhé."
+        ],
+        "without_content": ["Khoảng {time} ({period}), bạn có thông báo chưa xem từ {app}. Chạm để mở ứng dụng."],
+        "follow_up_with_content": ["Thông báo từ {sender} trên {app} lúc {time} vẫn chưa được xem: “{summary}”."],
+        "follow_up_without_content": ["Thông báo trên {app} từ {period} lúc {time} vẫn đang chờ bạn kiểm tra."]
+      }
+    },
+    "en": {
+      "message": {
+        "title": "Unread message on {app}",
+        "basic": ["You have an unread message on {app}. Tap to open the app."],
+        "with_content": [
+          "At {time} in the {period}, {sender} messaged you on {app}: “{summary}”. Tap to open the conversation.",
+          "{sender} sent a message on {app} at {time}: “{summary}”. Take a look when you can."
+        ],
+        "without_content": ["You received an unread message on {app} at {time} ({period}). Tap to open the conversation."],
+        "follow_up_with_content": ["The message from {sender} on {app} at {time} is still unread: “{summary}”. Tap to review it."],
+        "follow_up_without_content": ["You still have an unread message on {app} from {time} in the {period}. Tap to open the conversation."]
+      },
+      "social": {
+        "title": "Unread update on {app}",
+        "basic": ["You have an unread update on {app}. Tap to open the app."],
+        "with_content": [
+          "At {time} in the {period}, {sender} posted an update on {app}: “{summary}”. Tap to view it.",
+          "There is an update from {sender} on {app} at {time}: “{summary}”. Would you like to check it?"
+        ],
+        "without_content": ["You received an unread update on {app} at {time} ({period}). Tap to open the app."],
+        "follow_up_with_content": ["The update from {sender} on {app} at {time} is still unread: “{summary}”. Tap to reopen it."],
+        "follow_up_without_content": ["Your update on {app} from {time} in the {period} is still waiting to be checked."]
+      },
+      "email": {
+        "title": "Unread email in {app}",
+        "basic": ["You have an unread email in {app}. Tap to open your inbox."],
+        "with_content": [
+          "At {time} in the {period}, you received an email from {sender} in {app}: “{summary}”. Tap to open it.",
+          "The email from {sender} arrived at {time} with “{summary}” and is still unread."
+        ],
+        "without_content": ["You received an unread email in {app} at {time} ({period}). Tap to open your inbox."],
+        "follow_up_with_content": ["The email from {sender} in {app} at {time} is still unread: “{summary}”."],
+        "follow_up_without_content": ["You still have an unread email in {app} from {time} in the {period}. Tap to check it."]
+      },
+      "generic": {
+        "title": "Unread notification from {app}",
+        "basic": ["You have an unread notification from {app}. Tap to open the app."],
+        "with_content": [
+          "At {time} in the {period}, {sender} sent a notification on {app}: “{summary}”. Tap to view the details.",
+          "There is a notification on {app} at {time}: “{summary}”. It looks unopened; tap to check it."
+        ],
+        "without_content": ["You received an unread notification from {app} at {time} ({period}). Tap to open the app."],
+        "follow_up_with_content": ["The notification from {sender} on {app} at {time} is still unread: “{summary}”."],
+        "follow_up_without_content": ["Your notification on {app} from {time} in the {period} is still waiting to be checked."]
+      }
+    }
   }
 }

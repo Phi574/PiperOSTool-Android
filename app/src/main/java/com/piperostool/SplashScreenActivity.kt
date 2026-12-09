@@ -37,6 +37,7 @@ import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.Executor
 
@@ -105,19 +106,31 @@ class SplashScreenActivity : AppCompatActivity() {
         setStartupLine(
             R.id.startupGithubStatus,
             getString(R.string.info_health_github_title),
-            InfoHealthState.CHECKING,
+            InfoHealthState.WAITING,
             getString(R.string.startup_waiting_check)
         )
         setStartupLine(
             R.id.startupFirebaseStatus,
             getString(R.string.info_health_firebase_title),
-            InfoHealthState.CHECKING,
+            InfoHealthState.WAITING,
+            getString(R.string.startup_waiting_check)
+        )
+        setStartupLine(
+            R.id.startupPiperSdkStatus,
+            getString(R.string.info_health_piper_sdk_title),
+            InfoHealthState.WAITING,
+            getString(R.string.startup_waiting_check)
+        )
+        setStartupLine(
+            R.id.startupPiperServicesStatus,
+            getString(R.string.info_health_piper_services_title),
+            InfoHealthState.WAITING,
             getString(R.string.startup_waiting_check)
         )
         setStartupLine(
             R.id.startupUpdateStatus,
             getString(R.string.startup_update_title),
-            InfoHealthState.CHECKING,
+            InfoHealthState.WAITING,
             getString(R.string.startup_waiting_check)
         )
 
@@ -125,25 +138,45 @@ class SplashScreenActivity : AppCompatActivity() {
             try {
                 val internet = InfoConnectivityChecker.checkInternetNow(this@SplashScreenActivity)
                 showStartupResult(R.id.startupInternetStatus, internet)
-                if (internet.state == InfoHealthState.UNAVAILABLE) {
+                val offline = internet.state == InfoHealthState.UNAVAILABLE
+                if (offline) {
+                    val noInternet = InfoHealthItem("", "", getString(R.string.info_health_no_internet), InfoHealthState.UNAVAILABLE)
+                    showStartupResult(R.id.startupGithubStatus, noInternet.copy(title = getString(R.string.info_health_github_title)))
+                    showStartupResult(R.id.startupFirebaseStatus, noInternet.copy(title = getString(R.string.info_health_firebase_title)))
+                } else {
+                    setStartupLine(R.id.startupGithubStatus, getString(R.string.info_health_github_title), InfoHealthState.CHECKING, getString(R.string.startup_checking))
+                    setStartupStep(getString(R.string.startup_step_checking_github))
+                    showStartupResult(R.id.startupGithubStatus, InfoConnectivityChecker.checkGitHubNow(this@SplashScreenActivity))
+
+                    setStartupLine(R.id.startupFirebaseStatus, getString(R.string.info_health_firebase_title), InfoHealthState.CHECKING, getString(R.string.startup_checking))
+                    setStartupStep(getString(R.string.startup_step_checking_firebase))
+                    showStartupResult(R.id.startupFirebaseStatus, InfoConnectivityChecker.checkFirebaseAuthNow(this@SplashScreenActivity))
+                }
+
+                setStartupStep(getString(R.string.startup_step_checking_piper_sdk))
+                setStartupLine(R.id.startupPiperSdkStatus, getString(R.string.info_health_piper_sdk_title), InfoHealthState.CHECKING, getString(R.string.startup_checking))
+                val sdkResult = InfoConnectivityChecker.checkPiperSdkNow(this@SplashScreenActivity)
+                showStartupResult(R.id.startupPiperSdkStatus, sdkResult)
+                if (sdkResult.state == InfoHealthState.UNAVAILABLE) {
+                    openMissingComponent(PiperComponent.SDK)
+                    return@launch
+                }
+                setStartupStep(getString(R.string.startup_step_checking_piper_services_only))
+                setStartupLine(R.id.startupPiperServicesStatus, getString(R.string.info_health_piper_services_title), InfoHealthState.CHECKING, getString(R.string.startup_checking))
+                val servicesResult = InfoConnectivityChecker.checkPiperServicesNow(this@SplashScreenActivity)
+                showStartupResult(R.id.startupPiperServicesStatus, servicesResult)
+                if (servicesResult.state == InfoHealthState.UNAVAILABLE) {
+                    openMissingComponent(PiperComponent.SERVICES)
+                    return@launch
+                }
+
+                if (offline) {
                     startupCheckInProgress = false
                     findViewById<android.widget.ProgressBar>(R.id.startupCheckProgress).visibility = android.view.View.GONE
                     setStartupStep(getString(R.string.startup_step_no_internet))
                     showOfflineChoice()
                     return@launch
                 }
-
-                setStartupStep(getString(R.string.startup_step_checking_github))
-                showStartupResult(
-                    R.id.startupGithubStatus,
-                    InfoConnectivityChecker.checkGitHubNow(this@SplashScreenActivity)
-                )
-
-                setStartupStep(getString(R.string.startup_step_checking_firebase))
-                showStartupResult(
-                    R.id.startupFirebaseStatus,
-                    InfoConnectivityChecker.checkFirebaseAuthNow(this@SplashScreenActivity)
-                )
 
                 setStartupStep(getString(R.string.startup_step_checking_update))
                 val latest = try {
@@ -307,17 +340,30 @@ class SplashScreenActivity : AppCompatActivity() {
             InfoHealthState.SLOW, InfoHealthState.WARNING -> Color.rgb(245, 158, 11)
             InfoHealthState.UNAVAILABLE -> Color.rgb(239, 68, 68)
             InfoHealthState.CHECKING -> PiperModernUi.secondaryTextColor(this)
+            InfoHealthState.WAITING -> PiperModernUi.secondaryTextColor(this)
         }
         val dot = when (state) {
             InfoHealthState.HEALTHY -> "●"
             InfoHealthState.SLOW, InfoHealthState.WARNING -> "●"
             InfoHealthState.UNAVAILABLE -> "●"
             InfoHealthState.CHECKING -> "○"
+            InfoHealthState.WAITING -> "·"
         }
         findViewById<TextView>(viewId).apply {
             text = "$dot  $title · $detail"
             setTextColor(color)
         }
+    }
+
+    private fun openMissingComponent(component: PiperComponent) {
+        startupCheckInProgress = false
+        findViewById<android.widget.ProgressBar>(R.id.startupCheckProgress).visibility = View.GONE
+        val row = if (component == PiperComponent.SDK) R.id.startupPiperSdkStatus else R.id.startupPiperServicesStatus
+        setStartupLine(row, component.label, InfoHealthState.UNAVAILABLE, getString(R.string.component_missing_compact))
+        startActivity(Intent(this, PiperDependencyActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        })
+        finish()
     }
 
     private fun setStartupStep(message: String) {
@@ -382,8 +428,8 @@ class SplashScreenActivity : AppCompatActivity() {
         if (navigating) return
         val currentUser = FirebaseAuth.getInstance().currentUser
         if (currentUser == null) {
-            // 1. Chưa đăng nhập -> Vào Welcome
-            navigateTo(WelcomeActivity::class.java)
+            // Guest mode: startup video and checks still run, then open Home directly.
+            navigateTo(HomeActivity::class.java)
             return
         }
         val emailNeedsVerification = currentUser.providerData.any {
@@ -391,7 +437,7 @@ class SplashScreenActivity : AppCompatActivity() {
         } && !currentUser.isEmailVerified
         if (emailNeedsVerification) {
             FirebaseAuth.getInstance().signOut()
-            navigateTo(LoginActivity::class.java)
+            navigateTo(HomeActivity::class.java)
             return
         }
 
@@ -409,9 +455,10 @@ class SplashScreenActivity : AppCompatActivity() {
             when (state) {
                 AccountSessionState.Valid, AccountSessionState.Offline ->
                     continueSecurityNavigation(currentUser.uid)
+                AccountSessionState.SignedOut -> navigateTo(HomeActivity::class.java)
                 is AccountSessionState.Expired -> {
                     FirebaseAuth.getInstance().signOut()
-                    navigateTo(LoginActivity::class.java)
+                    navigateTo(HomeActivity::class.java)
                 }
             }
         }

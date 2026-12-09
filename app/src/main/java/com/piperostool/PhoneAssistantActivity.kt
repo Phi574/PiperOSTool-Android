@@ -18,10 +18,14 @@ import android.graphics.Color
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.piperos.services.sdk.PiperServicesSdk
 
 class PhoneAssistantActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
     private var awaitingNotificationSettings = false
+    private var servicesStatusView: TextView? = null
+    private var servicesAvailable = false
+    private var masterToggle: Switch? = null
 
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -37,6 +41,10 @@ class PhoneAssistantActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
+            AccountAccessDialog.show(this) { recreate() }
+            return
+        }
         content = PhoneAssistantUi.page(this, getString(R.string.phone_assistant_title))
         render()
     }
@@ -57,6 +65,7 @@ class PhoneAssistantActivity : AppCompatActivity() {
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.phone_assistant)
             val active = PhoneAssistantStore.enabled(this@PhoneAssistantActivity) &&
+                servicesAvailable &&
                 PhoneAssistantStore.notificationListenerAllowed(this@PhoneAssistantActivity) &&
                 PhoneAssistantStore.notificationsAllowedForThisApp(this@PhoneAssistantActivity) &&
                 PhoneAssistantStore.missingRuntimePermissions(this@PhoneAssistantActivity).isEmpty()
@@ -87,6 +96,8 @@ class PhoneAssistantActivity : AppCompatActivity() {
             textSize = 15f
             setTextColor(PiperModernUi.textColor(this@PhoneAssistantActivity))
             isChecked = PhoneAssistantStore.enabled(this@PhoneAssistantActivity)
+            isEnabled = servicesAvailable || isChecked
+            masterToggle = this
             setOnCheckedChangeListener { _, checked ->
                 if (checked) beginEnableFlow() else {
                     PhoneAssistantStore.setPendingSetup(this@PhoneAssistantActivity, false)
@@ -103,6 +114,13 @@ class PhoneAssistantActivity : AppCompatActivity() {
         general.addView(PhoneAssistantUi.title(this, getString(R.string.phone_assistant_access_status)))
         general.addView(PhoneAssistantUi.body(this, accessSummary()), LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = PhoneAssistantUi.dp(this@PhoneAssistantActivity, 6)
+        })
+        servicesStatusView = PhoneAssistantUi.body(
+            this,
+            getString(R.string.phone_assistant_services_checking, PiperServicesSdk.SDK_VERSION)
+        )
+        general.addView(servicesStatusView, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = PhoneAssistantUi.dp(this@PhoneAssistantActivity, 8)
         })
         PhoneAssistantUi.addGap(general, this, 10)
         general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_battery_button)) {
@@ -139,6 +157,24 @@ class PhoneAssistantActivity : AppCompatActivity() {
         content.addView(PhoneAssistantUi.body(this, getString(R.string.phone_assistant_privacy_note)), LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = PhoneAssistantUi.dp(this@PhoneAssistantActivity, 16)
         })
+        refreshServicesStatus()
+    }
+
+    private fun refreshServicesStatus() {
+        val target = servicesStatusView ?: return
+        PiperServicesSdk.request(this, PiperServicesSdk.OP_PHONE_ASSISTANT_STATUS) { response ->
+            if (isFinishing || isDestroyed || target.parent == null) return@request
+            servicesAvailable = response.ok && PiperServicesSdk.isSdkRuntimeInstalled(this)
+            masterToggle?.let { it.isEnabled = servicesAvailable || it.isChecked }
+            target.text = when {
+                !servicesAvailable -> getString(R.string.phone_assistant_services_unavailable)
+                response.values.getBoolean("ready") -> getString(
+                    R.string.phone_assistant_services_ready,
+                    PiperServicesSdk.SDK_VERSION
+                )
+                else -> getString(R.string.phone_assistant_services_setup_needed, PiperServicesSdk.SDK_VERSION)
+            }
+        }
     }
 
     private fun optionCard(icon: Int, title: String, summary: String, onClick: () -> Unit): View {
@@ -155,11 +191,24 @@ class PhoneAssistantActivity : AppCompatActivity() {
         card.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
         card.isClickable = true
         card.isFocusable = true
-        card.setOnClickListener { onClick() }
+        card.alpha = if (servicesAvailable) 1f else 0.58f
+        card.setOnClickListener {
+            if (!servicesAvailable) {
+                Toast.makeText(this, R.string.phone_assistant_services_unavailable, Toast.LENGTH_LONG).show()
+                refreshServicesStatus()
+            } else onClick()
+        }
         return card
     }
 
     private fun beginEnableFlow() {
+        if (!servicesAvailable) {
+            PhoneAssistantStore.setEnabled(this, false)
+            Toast.makeText(this, R.string.phone_assistant_services_unavailable, Toast.LENGTH_LONG).show()
+            refreshServicesStatus()
+            render()
+            return
+        }
         val missing = PhoneAssistantStore.missingRuntimePermissions(this)
         if (missing.isNotEmpty()) permissionRequest.launch(missing.toTypedArray()) else showNotificationAccessPrompt()
     }
@@ -192,7 +241,11 @@ class PhoneAssistantActivity : AppCompatActivity() {
         if (!awaitingNotificationSettings && !PhoneAssistantStore.pendingSetup(this)) return
         awaitingNotificationSettings = false
         PhoneAssistantStore.setPendingSetup(this, false)
-        if (PhoneAssistantStore.notificationListenerAllowed(this)) completeEnable() else {
+        if (!servicesAvailable) {
+            PhoneAssistantStore.setEnabled(this, false)
+            Toast.makeText(this, R.string.phone_assistant_services_unavailable, Toast.LENGTH_LONG).show()
+            render()
+        } else if (PhoneAssistantStore.notificationListenerAllowed(this)) completeEnable() else {
             PhoneAssistantStore.setEnabled(this, false)
             Toast.makeText(this, R.string.phone_assistant_required_access_missing, Toast.LENGTH_LONG).show()
             render()
@@ -200,6 +253,12 @@ class PhoneAssistantActivity : AppCompatActivity() {
     }
 
     private fun completeEnable() {
+        if (!servicesAvailable) {
+            PhoneAssistantStore.setEnabled(this, false)
+            Toast.makeText(this, R.string.phone_assistant_services_unavailable, Toast.LENGTH_LONG).show()
+            render()
+            return
+        }
         if (!PhoneAssistantStore.notificationsAllowedForThisApp(this)) {
             PhoneAssistantStore.setEnabled(this, false)
             PiperDialog.showConfirm(

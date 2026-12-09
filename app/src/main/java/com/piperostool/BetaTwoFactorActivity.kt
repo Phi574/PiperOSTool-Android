@@ -138,6 +138,10 @@ class BetaTwoFactorActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (auth.currentUser == null) {
+            AccountAccessDialog.show(this) { recreate() }
+            return
+        }
         PiperModernUi.watch(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_piper_2fa)

@@ -360,7 +360,8 @@
             <LinearLayout
                 android:id="@+id/homeWindowProfile"
                 style="@style/SettingsRow"
-                android:layout_marginTop="12dp">
+                android:layout_marginTop="12dp"
+                android:visibility="gone">
                 <FrameLayout android:id="@+id/homeWindowProfileIconContainer" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/bg_appearance_icon">
                     <ImageView android:id="@+id/iconHomeWindowProfile" style="@style/SettingsRowIcon" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/user" />
                 </FrameLayout>
@@ -379,11 +380,13 @@
 
             <View
                 android:id="@+id/dividerHomeProfileSecurity"
-                style="@style/SettingsDivider" />
+                style="@style/SettingsDivider"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/homeWindowSecurity"
-                style="@style/SettingsRow">
+                style="@style/SettingsRow"
+                android:visibility="gone">
                 <FrameLayout android:id="@+id/homeWindowSecurityIconContainer" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/bg_appearance_icon">
                     <ImageView android:id="@+id/iconHomeWindowSecurity" style="@style/SettingsRowIcon" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/security" />
                 </FrameLayout>
@@ -402,7 +405,8 @@
 
             <View
                 android:id="@+id/dividerHomeSecuritySupport"
-                style="@style/SettingsDivider" />
+                style="@style/SettingsDivider"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/homeWindowRemoteStatus"

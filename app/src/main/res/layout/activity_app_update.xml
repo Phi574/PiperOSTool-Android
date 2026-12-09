@@ -134,6 +134,84 @@
                 android:padding="18dp"
                 android:textColor="#ECF2FB"
                 android:textSize="15sp" />
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/updateComponentsCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                app:cardBackgroundColor="#18253A"
+                app:cardCornerRadius="22dp"
+                app:cardElevation="0dp"
+                app:strokeColor="#39506A"
+                app:strokeWidth="1dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="PIPEROS SDK + SERVICES"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/updateComponentsNote"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:text="@string/component_compatibility_note"
+                        android:textColor="#B9C8DC"
+                        android:textSize="12sp" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <TextView
+                            android:id="@+id/updateSdkComponentStatus"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="PiperOS SDK · đang chờ kiểm tra"
+                            android:textColor="#C9D7EA"
+                            android:textSize="13sp" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/updateSdkComponentAction"
+                            android:layout_width="wrap_content"
+                            android:layout_height="42dp"
+                            android:minWidth="0dp"
+                            android:text="Kiểm tra"
+                            android:textSize="12sp"
+                            app:cornerRadius="24dp" />
+                    </LinearLayout>
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <TextView
+                            android:id="@+id/updateServicesComponentStatus"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="PiperOS Services · đang chờ kiểm tra"
+                            android:textColor="#C9D7EA"
+                            android:textSize="13sp" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/updateServicesComponentAction"
+                            android:layout_width="wrap_content"
+                            android:layout_height="42dp"
+                            android:minWidth="0dp"
+                            android:text="Kiểm tra"
+                            android:textSize="12sp"
+                            app:cornerRadius="24dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
             <TextView
                 android:id="@+id/updateStatus"
                 android:layout_width="match_parent"

@@ -7,6 +7,7 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.firestore.ListenerRegistration
 
 sealed interface AccountSessionState {
+    data object SignedOut : AccountSessionState
     data object Valid : AccountSessionState
     data object Offline : AccountSessionState
     data class Expired(val message: String? = null) : AccountSessionState
@@ -22,7 +23,7 @@ object AccountSessionGuard {
             return
         }
         val user = FirebaseAuth.getInstance().currentUser
-            ?: return callback(AccountSessionState.Expired())
+            ?: return callback(AccountSessionState.SignedOut)
         if (!NetworkAccess.isOnline(context)) {
             callback(AccountSessionState.Offline)
             return
@@ -47,7 +48,7 @@ object AccountSessionGuard {
 
     fun observe(context: Context, callback: (AccountSessionState) -> Unit): Observation? {
         if (FirebaseAuth.getInstance().currentUser == null) {
-            callback(AccountSessionState.Expired())
+            callback(AccountSessionState.SignedOut)
             return null
         }
         val observation = Observation()

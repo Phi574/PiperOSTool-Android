@@ -9,8 +9,8 @@ plugins {
 
 val googleServicesConfig = file("google-services.json")
 val testPackage = providers.gradleProperty("piperTestPackage").orNull == "true"
-val piperVersionCode = providers.gradleProperty("piperVersionCode").orNull?.toIntOrNull() ?: 121
-val piperVersionName = providers.gradleProperty("piperVersionName").orNull ?: "3.9.8"
+val piperVersionCode = providers.gradleProperty("piperVersionCode").orNull?.toIntOrNull() ?: 122
+val piperVersionName = providers.gradleProperty("piperVersionName").orNull ?: "3.9.9.PRE"
 val piperSigningPropertiesFile = File(System.getProperty("user.home"), ".android/PiperOS/signing.properties")
 val piperSigningProperties = Properties().apply {
     if (piperSigningPropertiesFile.isFile) {
@@ -41,6 +41,9 @@ android {
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
+            // V4 is a detached idsig signed by this same release identity.
+            // The updater will require the matching sidecar starting with 4.x.
+            enableV4Signing = true
         }
     }
     compileSdk {
@@ -98,6 +101,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":piper-services-sdk"))
     implementation(files("libs/reandroid-apkeditor-1.4.9.jar"))
     implementation(files("libs/reandroid-arsclib.jar"))
     implementation(files("libs/reandroid-smali.jar"))

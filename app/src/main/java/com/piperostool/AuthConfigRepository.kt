@@ -40,11 +40,7 @@ object AuthConfigRepository {
     private const val MANIFEST_CACHE_KEY = "manifest"
 
     private val allowedFiles = mapOf(
-        "welcome" to "welcome.json",
-        "login" to "login_screen.json",
-        "signup" to "activity_signup.json",
-        "lock_screen" to "activity_lock_screen.json",
-        "forgot_password" to "activity_forgotpassword.json"
+        "lock_screen" to "activity_lock_screen.json"
     )
 
     suspend fun loadManifest(context: Context): AuthConfig = withContext(Dispatchers.IO) {
@@ -141,11 +137,11 @@ object AuthConfigRepository {
         require(offline.optString("signedIn") == "use_cached_session") {
             "Chính sách offline cho tài khoản đăng nhập không hợp lệ."
         }
-        require(offline.optString("signedOut") == "show_unavailable") {
-            "Chính sách offline cho khách chưa đăng nhập không hợp lệ."
+        require(offline.optString("signedOut") in setOf("allow_guest", "show_unavailable")) {
+            "Chính sách offline cho người chưa đăng nhập không hợp lệ."
         }
-        require(screens.any { it.id == "welcome" }) {
-            "auth.json phải có màn hình welcome."
+        require(screens.any { it.id == "lock_screen" }) {
+            "auth.json phải có màn hình khóa cục bộ."
         }
 
         return AuthConfig(

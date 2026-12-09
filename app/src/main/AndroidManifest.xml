@@ -53,6 +53,8 @@
     <uses-permission android:name="android.permission.GRANT_RUNTIME_PERMISSIONS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.DUMP" tools:ignore="ProtectedPermissions" />
     <queries>
+        <package android:name="com.piperostool.sdk" />
+        <package android:name="com.piperostool.services" />
         <intent>
             <action android:name="android.intent.action.INSTALL_PACKAGE" />
             <data android:scheme="content" />
@@ -113,6 +115,14 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".PiperServicesService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.piper.os.tool.action.BIND_PIPEROS_HOST" />
             </intent-filter>
         </service>
 
@@ -218,9 +228,6 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".LoginActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/Theme.PiperOSTool.AppCompat.NoActionBar" />
-        <activity android:name=".SignupActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/Theme.PiperOSTool.AppCompat.NoActionBar" />
-        <activity android:name=".ForgotPassword" android:exported="false" android:screenOrientation="portrait" android:theme="@style/Theme.PiperOSTool.AppCompat.NoActionBar" />
         <activity android:name=".AccountProfileActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".WhatsNewActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".DeviceSessionsActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool" android:windowSoftInputMode="adjustResize" />
@@ -229,6 +236,7 @@
         <activity android:name=".LinkedAccountsActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool" android:windowSoftInputMode="adjustResize" />
 
         <activity android:name=".HomeActivity" android:exported="false" android:launchMode="singleTask" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".PiperDependencyActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool" />
         <activity
             android:name=".PiperBrowserActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"
@@ -346,7 +354,6 @@
             android:foregroundServiceType="location"
             android:stopWithTask="false" />
         <activity android:name=".PermissionManagerActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool.AppCompat.NoActionBar" />
-        <activity android:name=".WelcomeActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/Theme.PiperOSTool.AppCompat.NoActionBar"/>
         <activity android:name=".LockScreenActivity" android:exported="false" android:screenOrientation="portrait" />
         <receiver
             android:name=".MyDeviceAdminReceiver"
