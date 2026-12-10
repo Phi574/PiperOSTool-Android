@@ -65,6 +65,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import androidx.webkit.WebSettingsCompat
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.switchmaterial.SwitchMaterial
 import java.net.URLEncoder
@@ -136,6 +137,7 @@ class PiperBrowserActivity : AppCompatActivity() {
 
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTabId = -1L
+    private var browserCloudRegistration: ListenerRegistration? = null
     private var pendingDownload: PendingDownload? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var systemUserAgent = ""
@@ -245,6 +247,7 @@ class PiperBrowserActivity : AppCompatActivity() {
         setupActions()
         setupBackHandling()
         restoreSession()
+        browserCloudRegistration = BrowserCloudSync.attach(this, sessionStore) { restoreSyncedRegularTabs() }
         NetworkAccess.observe(this, this) { online ->
             if (!online) {
                 tabs.forEach { it.webView.stopLoading() }
@@ -271,6 +274,8 @@ class PiperBrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        browserCloudRegistration?.remove()
+        browserCloudRegistration = null
         hideBrowserCustomView()
         fileChooserCallback?.onReceiveValue(null)
         fileChooserCallback = null
@@ -476,6 +481,16 @@ class PiperBrowserActivity : AppCompatActivity() {
             setBackgroundColor(browserCanvasColor())
             addJavascriptInterface(DownloadMetadataBridge(tabId), DOWNLOAD_BRIDGE_NAME)
             configureWebSettings(this)
+            if (profileName?.startsWith(INCOGNITO_PROFILE_PREFIX) != true &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)
+            ) {
+                runCatching {
+                    WebSettingsCompat.setWebAuthenticationSupport(
+                        settings,
+                        WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP
+                    )
+                }
+            }
             installBrowserLocation(this)
             webViewClient = createWebViewClient()
             webChromeClient = createWebChromeClient()
@@ -1181,6 +1196,7 @@ class PiperBrowserActivity : AppCompatActivity() {
         val regularTabs = tabs.filterNot { it.incognito }
         if (regularTabs.isEmpty()) {
             sessionStore.saveTabs(emptyList(), -1L)
+            BrowserCloudSync.scheduleUpload(this, sessionStore)
             return
         }
         val savedActiveId = activeTab()
@@ -1191,6 +1207,41 @@ class PiperBrowserActivity : AppCompatActivity() {
             regularTabs.map { BrowserSavedTab(it.id, it.title, it.url, it.history.toList(), it.historyIndex) },
             savedActiveId
         )
+        BrowserCloudSync.scheduleUpload(this, sessionStore)
+    }
+
+    private fun restoreSyncedRegularTabs() {
+        if (isFinishing || isDestroyed || tabs.isEmpty()) return
+        val activeWasIncognito = activeTab()?.incognito == true
+        val activePrivateId = activeTabId.takeIf { activeWasIncognito }
+        val removed = tabs.filterNot { it.incognito }
+        removed.forEach { tab ->
+            tab.thumbnail?.recycle()
+            browserContent.removeView(tab.webView)
+            tab.webView.stopLoading()
+            tab.webView.destroy()
+            tabs.remove(tab)
+            mediaCandidates.remove(tab.id)
+        }
+        sessionStore.loadTabs().forEach { saved ->
+            addTab(saved.url, switchToTab = false, id = saved.id, savedTitle = saved.title,
+                savedHistory = saved.history, savedHistoryIndex = saved.historyIndex)
+        }
+        tabs.forEach { configureWebSettings(it.webView) }
+        applyBrowserChromeTheme()
+        val savedActive = sessionStore.loadActiveTabId()
+        when {
+            activePrivateId != null && tabs.any { it.id == activePrivateId } -> {
+                activeTabId = activePrivateId
+                tabs.forEach { it.webView.visibility = if (it.id == activePrivateId) View.VISIBLE else View.GONE }
+                startPage.visibility = View.GONE
+                updateActiveTabUi()
+            }
+            tabs.any { !it.incognito } -> switchToTab(tabs.firstOrNull { it.id == savedActive }?.id ?: tabs.first { !it.incognito }.id)
+            tabs.isNotEmpty() -> switchToTab(tabs.first().id)
+            else -> addTab(BrowserSessionStore.HOME_URL, switchToTab = true)
+        }
+        updateTabCount()
     }
 
     private fun isWebUrl(value: String): Boolean =

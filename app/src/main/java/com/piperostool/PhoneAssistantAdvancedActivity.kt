@@ -24,6 +24,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 class PhoneAssistantAdvancedActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
+    private var coreReady = false
     private var previewRingtone: android.media.Ringtone? = null
     private var profileSyncInProgressUid: String? = null
     private var profileSyncFailedUid: String? = null
@@ -39,12 +40,15 @@ class PhoneAssistantAdvancedActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         content = PhoneAssistantUi.page(this, getString(R.string.phone_assistant_advanced_tuning))
-        render()
+        PiperCoreGate.guard(this, "Trợ lý điện thoại · Tinh chỉnh nâng cao") {
+            coreReady = true
+            render()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (::content.isInitialized) render()
+        if (coreReady && ::content.isInitialized) render()
     }
 
     override fun onStop() {

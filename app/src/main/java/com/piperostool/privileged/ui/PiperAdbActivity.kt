@@ -24,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.piperostool.PiperAutoFont
+import com.piperostool.PiperCoreGate
 import com.piperostool.PiperDialog
 import com.piperostool.PiperModernUi
 import com.piperostool.R
@@ -73,6 +74,7 @@ class PiperAdbActivity : AppCompatActivity() {
         awaitingWirelessSettingsReturn = savedInstanceState?.getBoolean(STATE_AWAITING_SETTINGS_RETURN) == true
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_piper_adb)
+        PiperCoreGate.guard(this, "PiperOS ADB")
         client = PiperPrivilegedClient(this)
         stateView = findViewById(R.id.piperAdbState)
         detailView = findViewById(R.id.piperAdbDetail)

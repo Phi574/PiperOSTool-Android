@@ -85,6 +85,33 @@ class MockLocationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
+        val needsCore = action == ACTION_START || action == ACTION_RESUME ||
+            (action == null && MockLocationRuntimeStore.load(this)?.active == true)
+        if (needsCore) {
+            startAsForeground(NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_location_pin)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText("Đang xác minh PiperOS SDK và Services…")
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .build())
+            PiperCoreGate.check(this) { missing ->
+                if (missing != null) {
+                    MockLocationRuntimeStore.clear(this)
+                    snapshot = State(error = "$missing không sẵn sàng; đã dừng mô phỏng vị trí.")
+                    sendStateBroadcast()
+                    stopSelfResult(startId)
+                } else {
+                    handleStartCommand(intent, flags, startId)
+                }
+            }
+            return START_NOT_STICKY
+        }
+        return handleStartCommand(intent, flags, startId)
+    }
+
+    private fun handleStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopMocking()
             ACTION_PAUSE -> {

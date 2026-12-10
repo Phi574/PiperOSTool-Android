@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import com.piperos.services.sdk.PiperServicesSdk
 
 class PhoneAssistantActivity : AppCompatActivity() {
+    private var coreReady = false
     private lateinit var content: LinearLayout
     private var awaitingNotificationSettings = false
     private var servicesStatusView: TextView? = null
@@ -46,12 +47,15 @@ class PhoneAssistantActivity : AppCompatActivity() {
             return
         }
         content = PhoneAssistantUi.page(this, getString(R.string.phone_assistant_title))
-        render()
+        PiperCoreGate.guard(this, "Trợ lý điện thoại") {
+            coreReady = true
+            render()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (!::content.isInitialized) return
+        if (!coreReady || !::content.isInitialized) return
         if (awaitingNotificationSettings) finishEnableFlow() else render()
     }
 

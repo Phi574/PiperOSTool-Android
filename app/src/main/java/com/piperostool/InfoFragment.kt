@@ -285,7 +285,8 @@ class InfoFragment : Fragment() {
                 rows = listOf(
                     InfoRow("PiperOS Tool Android", "github.com/Phi574/PiperOSTool-Android", "https://github.com/Phi574/PiperOSTool-Android", icon = R.drawable.github),
                     InfoRow("PiperOS Tool PC", "github.com/Phi574/PiperOSTool-PC", "https://github.com/Phi574/PiperOSTool-PC", icon = R.drawable.github),
-                    InfoRow("Module PiperOS Tool", "github.com/Phi574/module_piper-os-tool", "https://github.com/Phi574/module_piper-os-tool", icon = R.drawable.github)
+                    InfoRow("PiperOS SDK", "github.com/Phi574/SDK_PiperOS_Tool", "https://github.com/Phi574/SDK_PiperOS_Tool", icon = R.drawable.github),
+                    InfoRow("PiperOS Services", "github.com/Phi574/Services_PiperOS_Tool", "https://github.com/Phi574/Services_PiperOS_Tool", icon = R.drawable.github)
                 )
             ),
             InfoSection(

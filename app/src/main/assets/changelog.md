@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.0.0 — Bản chính thức
+- Thêm kiểm tra và xác minh chữ ký APK V4 cùng tệp `.idsig`; bộ cập nhật giữ xác minh V1/V2/V3/V3.1/V3.2 theo Android và signer lineage tương ứng.
+- Đưa PiperOS SDK và PiperOS Services thành hai thành phần runtime bắt buộc cho Fake Map GPS, View Remote, ADB, Media, 2FA và Trợ lý điện thoại.
+- Thêm dashboard SDK/Services, hiển thị health check, độ trễ, quyền hệ thống và log runtime; mở từ Cài đặt → Hệ thống, không tạo icon launcher.
+- Đồng bộ các tab thường, lịch sử và tùy chọn trình duyệt cho tài khoản PiperOS có liên kết Google; hỗ trợ WebAuthn/passkey của WebView khi trình duyệt và website cho phép.
+- Thêm liên kết kho SDK và Services trong trang Thông tin; bỏ mục Module PiperOS Tool.
+- Hỗ trợ từ Android 11 (API 30); biên dịch theo Android 17 QPR2 (API 37.2).
+- Nâng versionCode PiperOS Tool lên 124.
+
 ## 3.9.9.PRE — Bản xem trước (bản vá)
 - Sửa luồng cài PiperOS SDK và PiperOS Services theo đúng thứ tự: sau khi cài SDK, kiểm tra lại rồi mới yêu cầu tải hoặc thiết lập Services nếu còn thiếu.
 - Không hiển thị nút mở quyền/Tự khởi động nền cho thành phần chưa được cài đặt; chỉ hướng dẫn bật quyền cho dịch vụ đang được kiểm tra.

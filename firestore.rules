@@ -10,6 +10,34 @@ service cloud.firestore {
       allow read, create, update: if isOwner(uid);
       allow delete: if false;
 
+      // Browser sync contains normal tabs/history/preferences only. Incognito tabs,
+      // cookies, passwords, form values, and passkey private keys never enter Firestore.
+      match /browserSync/{documentId} {
+        allow read: if isOwner(uid) && documentId == 'main';
+        allow create, update: if isOwner(uid)
+          && documentId == 'main'
+          && request.resource.data.keys().hasOnly([
+            'schema', 'originDevice', 'updatedAt', 'activeTabId', 'tabs', 'history',
+            'desktopMode', 'userAgent', 'theme', 'searchEngine'
+          ])
+          && request.resource.data.schema == 1
+          && request.resource.data.originDevice is string
+          && request.resource.data.originDevice.size() <= 64
+          && request.resource.data.updatedAt is int
+          && request.resource.data.activeTabId is int
+          && request.resource.data.tabs is string
+          && request.resource.data.tabs.size() <= 700000
+          && request.resource.data.history is string
+          && request.resource.data.history.size() <= 700000
+          && request.resource.data.desktopMode is bool
+          && request.resource.data.userAgent is string
+          && request.resource.data.userAgent.size() <= 32
+          && request.resource.data.theme in ['system', 'light', 'dark']
+          && request.resource.data.searchEngine is string
+          && request.resource.data.searchEngine.size() <= 32;
+        allow delete: if isOwner(uid) && documentId == 'main';
+      }
+
       match /browserVault/{documentId} {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid)

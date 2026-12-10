@@ -166,9 +166,11 @@ class FakeMapActivity : AppCompatActivity() {
         applyInsets()
         configureMap()
         configureControls()
-        restoreScenario()
-        renderMode()
-        renderServiceState()
+        PiperCoreGate.guard(this, "PiperOS Fake Map GPS") {
+            restoreScenario()
+            renderMode()
+            renderServiceState()
+        }
     }
 
     override fun onStart() {

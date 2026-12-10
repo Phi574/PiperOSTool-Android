@@ -48,6 +48,7 @@ import kotlin.math.roundToInt
 
 class PiperRemoteShareService : Service() {
     private val running = AtomicBoolean(false)
+    private var coresVerifiedForStart = false
     private val frameBusy = AtomicBoolean(false)
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -102,18 +103,30 @@ class PiperRemoteShareService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                stopSelf()
-                return START_NOT_STICKY
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_DENY) {
+            resolveRequest(intent.getStringExtra(EXTRA_REQUEST_ID), false)
+            return START_NOT_STICKY
+        }
+        if (!coresVerifiedForStart) {
+            startForegroundNow()
+            PiperCoreGate.check(this) { missing ->
+                if (missing != null) {
+                    publishState(null, "$missing không sẵn sàng; không thể chia sẻ màn hình.")
+                    stopSelfResult(startId)
+                } else {
+                    coresVerifiedForStart = true
+                    onStartCommand(intent, flags, startId)
+                }
             }
-            ACTION_APPROVE, ACTION_DENY -> {
-                resolveRequest(
-                    intent.getStringExtra(EXTRA_REQUEST_ID),
-                    intent.action == ACTION_APPROVE
-                )
-                return START_NOT_STICKY
-            }
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_APPROVE) {
+            resolveRequest(intent.getStringExtra(EXTRA_REQUEST_ID), true)
+            return START_NOT_STICKY
         }
         if (running.get()) return START_NOT_STICKY
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED

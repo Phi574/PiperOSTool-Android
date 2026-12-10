@@ -12,8 +12,8 @@
 <p align="center">
   <a href="https://github.com/Phi574/PiperOSTool-Android/actions/workflows/android-ci.yml"><img alt="Android CI" src="https://github.com/Phi574/PiperOSTool-Android/actions/workflows/android-ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="GPLv3" src="https://img.shields.io/badge/license-GPL--3.0-blue.svg"></a>
-  <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white">
-  <img alt="Target Android 17" src="https://img.shields.io/badge/Target-Android%2017-3DDC84?logo=android&logoColor=white">
+  <img alt="Android 11+" src="https://img.shields.io/badge/Android-11%2B-3DDC84?logo=android&logoColor=white">
+  <img alt="Android 17 QPR2 / API 37.2" src="https://img.shields.io/badge/Target-Android%2017%20QPR2%20(API%2037.2)-3DDC84?logo=android&logoColor=white">
 </p>
 
 > PiperOS Tool đang được phát triển. Một số thao tác cần ADB, quyền Trợ năng, quyền vị trí hoặc dịch vụ Android tương ứng. Khả năng hoạt động có thể khác nhau theo thiết bị và ROM.
@@ -31,11 +31,11 @@
 
 ## Tải ứng dụng và cập nhật
 
-Bản đang phát hành: **3.9.9.PRE**, versionCode **123**, yêu cầu Android 10 trở lên.
+Bản đang phát hành: **4.0.0**, versionCode **124**, yêu cầu Android 11 trở lên.
 
-- [Tải PiperOS Tool 3.9.9.PRE](https://github.com/Phi574/PiperOSTool-Android/releases/tag/v3.9.9.PRE)
-- [PiperOS SDK 1.0.1.PRE](https://github.com/Phi574/SDK_PiperOS_Tool/releases/tag/v1.0.1.PRE)
-- [PiperOS Services 1.0.1.PRE](https://github.com/Phi574/Services_PiperOS_Tool/releases/tag/v1.0.1.PRE)
+- [Tải PiperOS Tool 4.0.0](https://github.com/Phi574/PiperOSTool-Android/releases/tag/v4.0.0)
+- [PiperOS SDK 1.0.2.PRE](https://github.com/Phi574/SDK_PiperOS_Tool/releases/tag/v1.0.2.PRE)
+- [PiperOS Services 1.0.2.PRE](https://github.com/Phi574/Services_PiperOS_Tool/releases/tag/v1.0.2.PRE)
 - [Xem tất cả bản phát hành](https://github.com/Phi574/PiperOSTool-Android/releases)
 - [Đọc lịch sử thay đổi](CHANGELOG.md)
 

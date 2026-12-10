@@ -178,13 +178,15 @@ class BetaTwoFactorActivity : AppCompatActivity() {
         })
         ViewCompat.requestApplyInsets(findViewById(R.id.twoFactorRoot))
 
-        val uid = auth.currentUser?.uid
-        if (uid == null) {
-            status.text = "Hãy đăng nhập PiperOS để đồng bộ tài khoản 2FA."
-            addBubble.isEnabled = false
-        } else {
-            status.text = "Đang mở bản sao 2FA trên thiết bị…"
-            restoreCachedTokens { observeRemoteTokens(uid) }
+        PiperCoreGate.guard(this, "PiperOS 2FA") {
+            val uid = auth.currentUser?.uid
+            if (uid == null) {
+                status.text = "Hãy đăng nhập PiperOS để đồng bộ tài khoản 2FA."
+                addBubble.isEnabled = false
+            } else {
+                status.text = "Đang mở bản sao 2FA trên thiết bị…"
+                restoreCachedTokens { observeRemoteTokens(uid) }
+            }
         }
     }
 

@@ -11,12 +11,20 @@ import java.io.IOException
 
 internal data class ApkSignatureSchemes(
     val schemes: List<Int>,
-    val signerSha256: String? = null
+    val signerSha256: String? = null,
+    val v4SidecarChecked: Boolean = false
 ) {
     fun displayLabel(): String = schemes
         .takeIf { it.isNotEmpty() }
         ?.joinToString(" + ") { when (it) { 31 -> "V3.1"; 32 -> "V3.2"; else -> "V$it" } }
-        ?: "Không xác định được scheme V1–V3.2"
+        ?.let { label ->
+            when {
+                4 in schemes -> label
+                v4SidecarChecked -> "$label (V4 sai/không khớp)"
+                else -> "$label (không có .idsig đã lưu để xác minh V4)"
+            }
+        }
+        ?: "Không xác định được scheme V1–V3.2/V4"
 }
 
 internal data class ApkSignatureSchemeResult(
@@ -66,18 +74,26 @@ internal object ApkSignatureSchemeChecker {
             },
             ::v32SignerLineages,
             { result -> result.v32SchemeSigner?.let { listOf(it.pqcSignerInfo.certificate) }.orEmpty() }
+        ),
+        SchemeSpec(
+            4, 30, Int.MAX_VALUE,
+            { it.isVerifiedUsingV4Scheme },
+            { result -> result.v4SchemeSigners.flatMap { it.certificates } }
         )
     )
 
-    fun inspect(apk: File): List<ApkSignatureSchemeResult> = schemeSpecs
+    fun inspect(apk: File, v4SignatureFile: File? = File("${apk.absolutePath}.idsig").takeIf { it.isFile }): List<ApkSignatureSchemeResult> = schemeSpecs
         // Older Android releases do not implement V3.2; their installer verifies the V3.1 fallback.
         .filter { it.version != 32 || Build.VERSION.SDK_INT >= it.minApi }
         .map { spec ->
             val result = runCatching {
-                ApkVerifier.Builder(apk)
+                val builder = ApkVerifier.Builder(apk)
                     .setMinCheckedPlatformVersion(spec.minApi)
                     .setMaxCheckedPlatformVersion(spec.maxApi)
-                    .build()
+                if (spec.version == 4 && v4SignatureFile?.isFile == true) {
+                    builder.setV4SignatureFile(v4SignatureFile)
+                }
+                builder.build()
                     .verify()
             }.getOrNull()
             val certs = result?.let(spec.certificates).orEmpty()
@@ -156,13 +172,18 @@ internal object ApkSignatureSchemeChecker {
         return (classicalHistory + classicalSigner + pqcSigner).toSet()
     }
 
-    fun verifyRequired(apk: File): List<ApkSignatureSchemeResult> {
+    fun verifyRequired(
+        apk: File,
+        v4SignatureFile: File? = File("${apk.absolutePath}.idsig").takeIf { it.isFile },
+        requireV4: Boolean = false
+    ): List<ApkSignatureSchemeResult> {
         if (!apk.isFile) throw IOException("Không tìm thấy APK để kiểm tra chữ ký")
-        val results = inspect(apk)
-        val missing = results.filterNot { it.verified }.map { it.version }
+        val results = inspect(apk, v4SignatureFile)
+        val required = results.filter { it.version != 4 || requireV4 || v4SignatureFile?.isFile == true }
+        val missing = required.filterNot { it.verified }.map { it.version }
         if (missing.isNotEmpty()) {
             val names = missing.joinToString(", ") { when (it) { 31 -> "V3.1"; 32 -> "V3.2"; else -> "V$it" } }
-            throw IOException("APK thiếu hoặc sai chữ ký $names. Cần V1, V2, V3, V3.1 và V3.2 trên Android 17 trở lên.")
+            throw IOException("APK thiếu hoặc sai chữ ký $names. Cần V1, V2, V3, V3.1, V3.2 và V4 cho bản 4.x.")
         }
         return results
     }
@@ -170,14 +191,15 @@ internal object ApkSignatureSchemeChecker {
     suspend fun inspectInstalled(context: Context): ApkSignatureSchemes = withContext(Dispatchers.IO) {
         val apk = File(context.applicationInfo.sourceDir)
         if (!apk.isFile) throw IOException("Không đọc được APK đang cài")
-        val schemes = inspect(apk).filter { it.verified }.map { it.version }
+        val v4Sidecar = File("${apk.absolutePath}.idsig").takeIf { it.isFile }
+        val schemes = inspect(apk, v4Sidecar).filter { it.verified }.map { it.version }
         val installed = context.packageManager.getPackageInfo(
             context.packageName,
             PackageManager.GET_SIGNING_CERTIFICATES
         )
         val signerSha256 = installed.signingInfo?.apkContentsSigners?.firstOrNull()
             ?.toByteArray()?.let(::sha256)
-        ApkSignatureSchemes(schemes = schemes, signerSha256 = signerSha256)
+        ApkSignatureSchemes(schemes = schemes, signerSha256 = signerSha256, v4SidecarChecked = v4Sidecar != null)
     }
 
     private fun sha256(bytes: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")

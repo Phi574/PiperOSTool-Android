@@ -10,16 +10,20 @@ import androidx.appcompat.app.AppCompatActivity
 
 class PhoneAssistantSettingsActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
+    private var coreReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         content = PhoneAssistantUi.page(this, getString(R.string.phone_assistant_notification_settings))
-        render()
+        PiperCoreGate.guard(this, "Trợ lý điện thoại · Thiết lập thông báo") {
+            coreReady = true
+            render()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (::content.isInitialized) render()
+        if (coreReady && ::content.isInitialized) render()
     }
 
     private fun render() {

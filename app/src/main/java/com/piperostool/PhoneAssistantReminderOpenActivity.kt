@@ -8,6 +8,12 @@ import androidx.appcompat.app.AppCompatActivity
 class PhoneAssistantReminderOpenActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PiperCoreGate.guard(this, "Trợ lý điện thoại") {
+            openReminderTarget()
+        }
+    }
+
+    private fun openReminderTarget() {
         if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
             finish()
             return

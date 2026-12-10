@@ -415,7 +415,11 @@ internal object AppUpdateRepository {
             throw IOException("APK bị sửa đổi hoặc chữ ký APK không hợp lệ")
         if (v4SignatureFile.isFile && !verifier.isVerifiedUsingV4Scheme)
             throw IOException("Tệp chữ ký V4 không hợp lệ hoặc không khớp signer V2/V3 của APK")
-        val checkedSchemes = ApkSignatureSchemeChecker.verifyRequired(file)
+        val checkedSchemes = ApkSignatureSchemeChecker.verifyRequired(
+            file,
+            v4SignatureFile = v4SignatureFile.takeIf { it.isFile },
+            requireV4 = requiresV4Signature(release.tag)
+        )
         val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
             ?: throw IOException("Tệp tải xuống không phải APK hợp lệ")
         if (archive.packageName != context.packageName)

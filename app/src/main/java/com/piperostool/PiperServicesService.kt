@@ -37,6 +37,12 @@ class PiperServicesService : Service() {
     }
 
     private fun execute(operation: String, payload: Bundle): Bundle = when (operation) {
+        PiperServicesSdk.OP_HOST_HEALTH -> Bundle().apply {
+            putBoolean("ok", true)
+            putString("tool_version", BuildConfig.VERSION_NAME)
+            putLong("latency_ms", 0L)
+            putString("sdk_client_version", PiperServicesSdk.SDK_VERSION)
+        }
         PiperServicesSdk.OP_PHONE_ASSISTANT_STATUS -> Bundle().apply {
             val signedIn = FirebaseAuth.getInstance().currentUser != null
             val enabled = PhoneAssistantStore.enabled(applicationContext)
@@ -95,7 +101,7 @@ class PiperServicesService : Service() {
     }
 
     companion object {
-        const val SERVICE_VERSION = "1.0.0.PRE"
+        const val SERVICE_VERSION = "1.0.2"
         const val ACTION_BIND_HOST = "com.piper.os.tool.action.BIND_PIPEROS_HOST"
         const val SERVICES_PACKAGE = "com.piperostool.services"
         // SHA-256 of the separately managed Services app root signing certificate.

@@ -669,6 +669,75 @@
             <TextView
                 style="@style/SettingsSectionTitle"
                 android:layout_marginTop="18dp"
+                android:text="HỆ THỐNG" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/settingsSystemSurface"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <LinearLayout
+                        android:id="@+id/btnOpenPiperSdk"
+                        style="@style/SettingsRow"
+                        android:background="?attr/selectableItemBackground">
+                        <FrameLayout
+                            android:id="@+id/sdkIconContainer"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="@drawable/bg_appearance_icon">
+                            <ImageView
+                                android:id="@+id/sdkSettingsIcon"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/sdk"
+                                android:contentDescription="@null"
+                                app:tint="@color/white" />
+                        </FrameLayout>
+                        <LinearLayout style="@style/SettingsRowTextGroup">
+                            <TextView style="@style/SettingsRowTitle" android:text="PiperOS SDK" />
+                            <TextView style="@style/SettingsRowSubtitle" android:text="Lõi và nhật ký SDK" />
+                        </LinearLayout>
+                        <ImageView style="@style/SettingsChevron" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout
+                        android:id="@+id/btnOpenPiperServices"
+                        style="@style/SettingsRow"
+                        android:background="?attr/selectableItemBackground">
+                        <FrameLayout
+                            android:id="@+id/servicesIconContainer"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="@drawable/bg_appearance_icon">
+                            <ImageView
+                                android:id="@+id/servicesSettingsIcon"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/apps"
+                                android:contentDescription="@null"
+                                app:tint="@color/white" />
+                        </FrameLayout>
+                        <LinearLayout style="@style/SettingsRowTextGroup">
+                            <TextView style="@style/SettingsRowTitle" android:text="PiperOS Services" />
+                            <TextView style="@style/SettingsRowSubtitle" android:text="Dịch vụ nền và nhật ký" />
+                        </LinearLayout>
+                        <ImageView style="@style/SettingsChevron" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <TextView
+                style="@style/SettingsSectionTitle"
+                android:layout_marginTop="18dp"
                 android:text="TÀI KHOẢN"
                 android:textColor="#FCA5A5" />
 

@@ -189,7 +189,7 @@ class PiperMediaActivity : AppCompatActivity() {
         setupActions()
         setupBackHandling()
         connectController()
-        requestLibraryAccess()
+        PiperCoreGate.guard(this, "PiperOS Media") { requestLibraryAccess() }
     }
 
     private fun bindViews() {

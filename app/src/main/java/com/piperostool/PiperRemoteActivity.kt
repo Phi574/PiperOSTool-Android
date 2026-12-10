@@ -153,6 +153,7 @@ class PiperRemoteActivity : AppCompatActivity(), PiperRemoteClient.Listener {
                 if (connected) confirmDisconnect() else finish()
             }
         })
+        PiperCoreGate.guard(this, "PiperOS View Remote")
     }
 
     override fun onResume() {

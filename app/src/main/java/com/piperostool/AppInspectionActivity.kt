@@ -360,7 +360,11 @@ class AppInspectionActivity : AppCompatActivity() {
     private fun showCertificateInfo() {
         val path = packageInfo.applicationInfo?.sourceDir.orEmpty()
         val details = runCatching {
-            val verification = ApkVerifier.Builder(File(path)).build().verify()
+            val apkFile = File(path)
+            val v4File = File("${apkFile.absolutePath}.idsig").takeIf { it.isFile }
+            val verifierBuilder = ApkVerifier.Builder(apkFile)
+            if (v4File != null) verifierBuilder.setV4SignatureFile(v4File)
+            val verification = verifierBuilder.build().verify()
             val certificates = signerCertificates(verification)
             if (certificates.isEmpty()) {
                 throw IllegalStateException("Không có chứng chỉ ký APK.")
@@ -437,6 +441,7 @@ class AppInspectionActivity : AppCompatActivity() {
             if (result.isVerifiedUsingV3Scheme) add("V3")
             if (result.isVerifiedUsingV31Scheme) add("V3.1")
             if (result.isVerifiedUsingV32Scheme) add("V3.2")
+            if (result.isVerifiedUsingV4Scheme) add("V4") else add("V4 (không có .idsig để kiểm tra)")
         }.ifEmpty { listOf("Không xác định") }.joinToString(", ")
         val certificateDetails = certificates.mapIndexed { index, cert ->
             val encoded = cert.encoded

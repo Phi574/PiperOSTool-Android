@@ -64,6 +64,7 @@ class BrowserSessionStore(context: Context) {
         preferences.edit()
             .putString(KEY_TABS, json.toString())
             .putLong(KEY_ACTIVE_TAB, activeTabId)
+            .putLong(KEY_SYNC_UPDATED_AT, System.currentTimeMillis())
             .apply()
     }
 
@@ -133,6 +134,71 @@ class BrowserSessionStore(context: Context) {
 
     fun clearHistory() {
         preferences.edit().remove(KEY_HISTORY).apply()
+    }
+
+    fun cloudUpdatedAt(): Long = preferences.getLong(KEY_SYNC_UPDATED_AT, 0L)
+
+    fun cloudSnapshot(originDevice: String): Map<String, Any> = mapOf(
+        "schema" to 1,
+        "originDevice" to originDevice,
+        "updatedAt" to cloudUpdatedAt(),
+        "activeTabId" to loadActiveTabId(),
+        "tabs" to JSONArray().apply {
+            loadTabs().take(MAX_CLOUD_TABS).forEach { tab ->
+                put(JSONObject().put("id", tab.id).put("title", tab.title.take(300)).put("url", tab.url)
+                    .put("history", JSONArray(tab.history.takeLast(MAX_TAB_HISTORY)))
+                    .put("historyIndex", tab.historyIndex))
+            }
+        }.toString(),
+        "history" to JSONArray().apply {
+            loadHistory().take(MAX_HISTORY_ITEMS).forEach { item ->
+                put(JSONObject().put("title", item.title.take(300)).put("url", item.url).put("visitedAt", item.visitedAt))
+            }
+        }.toString(),
+        "desktopMode" to isDesktopMode(),
+        "userAgent" to selectedUserAgentId(),
+        "theme" to browserThemeMode().preferenceValue,
+        "searchEngine" to selectedSearchEngine().id
+    )
+
+    fun applyCloudSnapshot(data: Map<String, Any>): Boolean {
+        if ((data["schema"] as? Number)?.toInt() != 1) return false
+        val remoteUpdatedAt = (data["updatedAt"] as? Number)?.toLong() ?: return false
+        val tabs = runCatching {
+            val array = JSONArray(data["tabs"] as? String ?: "[]")
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val url = item.optString("url")
+                    if (url != HOME_URL && !isBrowserUrl(url)) continue
+                    val history = item.optJSONArray("history")?.let { historyJson ->
+                        buildList { for (i in 0 until historyJson.length()) historyJson.optString(i).takeIf(::isBrowserUrl)?.let(::add) }
+                    }.orEmpty().takeLast(MAX_TAB_HISTORY)
+                    add(BrowserSavedTab(item.optLong("id", System.nanoTime()), item.optString("title", DEFAULT_TAB_TITLE).take(300), url, history, item.optInt("historyIndex", -1)))
+                    if (size >= MAX_CLOUD_TABS) break
+                }
+            }
+        }.getOrNull() ?: return false
+        val active = (data["activeTabId"] as? Number)?.toLong() ?: tabs.firstOrNull()?.id ?: -1L
+        val history = runCatching {
+            val array = JSONArray(data["history"] as? String ?: "[]")
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val url = item.optString("url")
+                    if (isBrowserUrl(url)) add(BrowserHistoryEntry(item.optString("title").take(300), url, item.optLong("visitedAt")))
+                    if (size >= MAX_HISTORY_ITEMS) break
+                }
+            }
+        }.getOrNull() ?: return false
+        saveTabs(tabs, active)
+        saveHistory(history)
+        setDesktopMode(data["desktopMode"] as? Boolean ?: false)
+        setSelectedUserAgent(data["userAgent"] as? String ?: USER_AGENT_DEFAULT)
+        setBrowserThemeMode(BrowserThemeMode.fromPreference(data["theme"] as? String))
+        setSelectedSearchEngine(data["searchEngine"] as? String ?: "google")
+        preferences.edit().putLong(KEY_SYNC_UPDATED_AT, remoteUpdatedAt).apply()
+        return true
     }
 
     fun isDesktopMode(): Boolean =
@@ -238,8 +304,10 @@ class BrowserSessionStore(context: Context) {
         private const val KEY_BROWSER_LOCATION = "browser_location"
         private const val KEY_BROWSER_THEME = "browser_theme"
         private const val KEY_SEARCH_ENGINE = "search_engine"
+        private const val KEY_SYNC_UPDATED_AT = "cloud_updated_at"
         private const val MAX_HISTORY_ITEMS = 250
         private const val MAX_TAB_HISTORY = 50
+        private const val MAX_CLOUD_TABS = 40
         private const val SEARCH_ENGINE_GOOGLE = "google"
 
         private fun isBrowserUrl(value: String): Boolean =

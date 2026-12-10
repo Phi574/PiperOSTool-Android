@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Client SDK for the separately installed PiperOS Services companion. */
 object PiperServicesSdk {
-    const val SDK_VERSION = "1.0.1.PRE"
+    const val SDK_VERSION = "1.0.2"
     const val SERVICE_API_VERSION = 1
     const val SERVICES_PACKAGE = "com.piperostool.services"
     const val SDK_RUNTIME_PACKAGE = "com.piperostool.sdk"
@@ -25,6 +25,7 @@ object PiperServicesSdk {
     const val ACTION_BIND_SDK = "com.piper.os.sdk.action.BIND_RUNTIME"
 
     const val OP_HEALTH = "health"
+    const val OP_HOST_HEALTH = "host_health"
     const val OP_PHONE_ASSISTANT_STATUS = "phone_assistant_status"
     const val OP_PHONE_ASSISTANT_REFRESH = "phone_assistant_refresh"
     const val OP_UPDATE_ENQUEUE = "update_enqueue"
@@ -137,11 +138,13 @@ object PiperServicesSdk {
                 Health(false, 0, error = response.error ?: "PiperOS Services check failed", latencyMs = android.os.SystemClock.elapsedRealtime() - startedAt)
             } else {
                 val api = response.values.getInt("service_api_version", 0)
+                val serviceVersion = response.values.getString("service_version")
+                val compatible = api == SERVICE_API_VERSION && isVersionAtLeast(serviceVersion, "1.0.2")
                 Health(
-                    available = api == SERVICE_API_VERSION,
+                    available = compatible,
                     apiVersion = api,
-                    serviceVersion = response.values.getString("service_version"),
-                    error = if (api == SERVICE_API_VERSION) null else "Service API version mismatch",
+                    serviceVersion = serviceVersion,
+                    error = if (compatible) null else "PiperOS Services 1.0.2 or newer is required",
                     latencyMs = android.os.SystemClock.elapsedRealtime() - startedAt
                 )
             }
@@ -181,9 +184,10 @@ object PiperServicesSdk {
                             ?: throw RemoteException("PiperOS SDK returned an invalid Binder")
                         val response = runtime.health()
                         val api = response.getInt("sdk_api_version", 0)
-                        val available = response.getBoolean("ok") && api == SDK_API_VERSION
-                        SdkHealth(available, response.getString("sdk_version"), api,
-                            if (available) null else response.getString("error") ?: "PiperOS SDK API version mismatch")
+                        val version = response.getString("sdk_version")
+                        val available = response.getBoolean("ok") && api == SDK_API_VERSION && isVersionAtLeast(version, SDK_VERSION)
+                        SdkHealth(available, version, api,
+                            if (available) null else response.getString("error") ?: "PiperOS SDK 1.0.2 or newer is required")
                     }.getOrElse { SdkHealth(false, error = it.message ?: "PiperOS SDK runtime check failed") }
                     finish(check)
                 }
@@ -232,6 +236,16 @@ object PiperServicesSdk {
 
     fun cancelUpdate(context: Context, metadata: Bundle, callback: (Response) -> Unit = {}) =
         request(context, OP_UPDATE_CANCEL, metadata, callback)
+
+    private fun isVersionAtLeast(actual: String?, minimum: String): Boolean {
+        val actualParts = Regex("\\d+").findAll(actual.orEmpty()).take(3).mapNotNull { it.value.toIntOrNull() }.toList()
+        val minimumParts = Regex("\\d+").findAll(minimum).take(3).mapNotNull { it.value.toIntOrNull() }.toList()
+        if (actualParts.size < 3 || minimumParts.size < 3) return false
+        for (index in 0..2) {
+            if (actualParts[index] != minimumParts[index]) return actualParts[index] > minimumParts[index]
+        }
+        return true
+    }
 
     private fun isTrustedServicesPackage(context: Context): Boolean {
         val pin = SERVICES_ROOT_CERT_SHA256

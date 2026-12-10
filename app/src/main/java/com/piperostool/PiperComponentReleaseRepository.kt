@@ -20,8 +20,8 @@ internal enum class PiperComponent(
     val minimumReleaseVersion: String,
     val minimumVersionCode: Long
 ) {
-    SDK("PiperOS SDK", "com.piperostool.sdk", "SDK_PiperOS_Tool", "1.0.1.PRE", 101L),
-    SERVICES("PiperOS Services", "com.piperostool.services", "Services_PiperOS_Tool", "1.0.1.PRE", 101L)
+    SDK("PiperOS SDK", "com.piperostool.sdk", "SDK_PiperOS_Tool", "1.0.2.PRE", 102L),
+    SERVICES("PiperOS Services", "com.piperostool.services", "Services_PiperOS_Tool", "1.0.2.PRE", 102L)
 }
 
 internal data class PiperComponentRelease(

@@ -32,6 +32,7 @@ class PhoneAssistantAppsActivity : AppCompatActivity() {
     private lateinit var search: EditText
     private lateinit var adapter: AssistantAppsAdapter
     private var apps = emptyList<PhoneAssistantApp>()
+    private var coreReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,11 +97,15 @@ class PhoneAssistantAppsActivity : AppCompatActivity() {
             insets
         }
         ViewCompat.requestApplyInsets(root)
+        PiperCoreGate.guard(this, "Trợ lý điện thoại · Ứng dụng") {
+            coreReady = true
+            loadApps()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (::list.isInitialized) loadApps()
+        if (coreReady && ::list.isInitialized) loadApps()
     }
 
     private fun loadApps() {

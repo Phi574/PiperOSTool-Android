@@ -65,6 +65,8 @@ class SettingFragment : Fragment() {
         R.id.languageIconContainer to R.id.languageSettingsIcon,
         R.id.fontIconContainer to R.id.fontSettingsIcon,
         R.id.updateIconContainer to R.id.updateSettingsIcon,
+        R.id.sdkIconContainer to R.id.sdkSettingsIcon,
+        R.id.servicesIconContainer to R.id.servicesSettingsIcon,
         R.id.logoutIconContainer to R.id.logoutSettingsIcon
     )
     private var pendingAccentKey: String? = null
@@ -133,6 +135,12 @@ class SettingFragment : Fragment() {
         }
         view.findViewById<View>(R.id.btnCheckUpdate).setOnClickListener {
             startActivity(Intent(requireContext(), AppUpdateActivity::class.java))
+        }
+        view.findViewById<View>(R.id.btnOpenPiperSdk).setOnClickListener {
+            openCompanionDashboard("com.piperostool.sdk", "com.piperostool.sdkdemo.MainActivity", "PiperOS SDK")
+        }
+        view.findViewById<View>(R.id.btnOpenPiperServices).setOnClickListener {
+            openCompanionDashboard("com.piperostool.services", "com.piperostool.services.MainActivity", "PiperOS Services")
         }
         NetworkAccess.observe(viewLifecycleOwner, requireContext()) { online ->
             layoutPasswordToggle.visibility = if (online) View.VISIBLE else View.GONE
@@ -204,6 +212,13 @@ class SettingFragment : Fragment() {
                     auth.signOut()
                     Toast.makeText(requireContext(), R.string.auth_logout, Toast.LENGTH_SHORT).show()
                 }
+        }
+    }
+
+    private fun openCompanionDashboard(packageName: String, className: String, label: String) {
+        val intent = Intent().setClassName(packageName, className)
+        runCatching { startActivity(intent) }.onFailure {
+            Toast.makeText(requireContext(), "$label chưa được cài đặt", Toast.LENGTH_LONG).show()
         }
     }
 

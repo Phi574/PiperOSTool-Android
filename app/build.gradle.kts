@@ -9,8 +9,8 @@ plugins {
 
 val googleServicesConfig = file("google-services.json")
 val testPackage = providers.gradleProperty("piperTestPackage").orNull == "true"
-val piperVersionCode = providers.gradleProperty("piperVersionCode").orNull?.toIntOrNull() ?: 123
-val piperVersionName = providers.gradleProperty("piperVersionName").orNull ?: "3.9.9.PRE"
+val piperVersionCode = providers.gradleProperty("piperVersionCode").orNull?.toIntOrNull() ?: 124
+val piperVersionName = providers.gradleProperty("piperVersionName").orNull ?: "4.0.0"
 val piperSigningPropertiesFile = File(System.getProperty("user.home"), ".android/PiperOS/signing.properties")
 val piperSigningProperties = Properties().apply {
     if (piperSigningPropertiesFile.isFile) {
@@ -47,14 +47,13 @@ android {
         }
     }
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
         applicationId = if (testPackage) "com.piper.os.tool.test" else "com.piper.os.tool"
-        // Android 10 (API 29) is the supported baseline for the current UI,
-        // scoped-storage model and media/remote features.
-        minSdk = 29
+        // Android 11 is the supported baseline; Android 17 QPR2 is compiled against below.
+        minSdk = 30
         targetSdk = 37
         multiDexEnabled = true
         multiDexKeepProguard = file("multidex-keep.pro")
@@ -90,6 +89,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
+        buildConfig = true
         aidl = true
     }
 }
