@@ -166,8 +166,8 @@ class PhoneAssistantActivity : AppCompatActivity() {
 
     private fun refreshServicesStatus() {
         val target = servicesStatusView ?: return
-        PiperServicesSdk.request(this, PiperServicesSdk.OP_PHONE_ASSISTANT_STATUS) { response ->
-            if (isFinishing || isDestroyed || target.parent == null) return@request
+        PiperServicesSdk.invokeFeature(this, PiperServicesSdk.Feature.PHONE_ASSISTANT, "status") { response ->
+            if (isFinishing || isDestroyed || target.parent == null) return@invokeFeature
             servicesAvailable = response.ok && PiperServicesSdk.isSdkRuntimeInstalled(this)
             masterToggle?.let { it.isEnabled = servicesAvailable || it.isChecked }
             target.text = when {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.1.PRE — IPC/WorkManager
+- Nâng PiperOS Tool lên versionCode 125; SDK và Services lên 1.0.3.PRE, versionCode 103.
+- Nối IPiperOSTool vào Binder của Tool và Services; root API trả các sub-interface có phạm vi riêng cho Authentication, Browser, QR, Media, 2FA, Fake Map GPS, View Remote, ADB, Tệp tin và Trợ lý điện thoại.
+- Chuyển các yêu cầu trạng thái/làm mới Trợ lý điện thoại qua IPiperPhoneAssistant; kiểm tra caller và signer ở broker lẫn host. Hành động chưa có backend bị từ chối rõ ràng.
+- Thêm kiểm tra cục bộ định kỳ cho danh tính/chữ ký các thành phần qua WorkManager; Tool tiếp tục dùng WorkManager cho kiểm tra và tải cập nhật.
+- WorkManager ghi nhận lỗi tạm thời và thử lại có giới hạn; không tự sửa mã nguồn, cài APK hoặc thay đổi dữ liệu ứng dụng.
+- Giữ tác vụ nhắc giờ chính xác ngoài WorkManager vì lịch WorkManager không đảm bảo chạy đúng phút.
+
 ## 4.0.0 — Bản chính thức
 - Thêm kiểm tra và xác minh chữ ký APK V4 cùng tệp `.idsig`; bộ cập nhật giữ xác minh V1/V2/V3/V3.1/V3.2 theo Android và signer lineage tương ứng.
 - Đưa PiperOS SDK và PiperOS Services thành hai thành phần runtime bắt buộc cho Fake Map GPS, View Remote, ADB, Media, 2FA và Trợ lý điện thoại.

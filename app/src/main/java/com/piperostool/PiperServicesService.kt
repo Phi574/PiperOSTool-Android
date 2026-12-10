@@ -8,6 +8,17 @@ import android.os.Bundle
 import android.os.IBinder
 import com.google.firebase.auth.FirebaseAuth
 import com.piperos.services.sdk.IPiperServices
+import com.piperos.services.sdk.IPiperAdb
+import com.piperos.services.sdk.IPiperAuthentication
+import com.piperos.services.sdk.IPiperBrowser
+import com.piperos.services.sdk.IPiperFakeMapGps
+import com.piperos.services.sdk.IPiperFiles
+import com.piperos.services.sdk.IPiperMedia
+import com.piperos.services.sdk.IPiperOSTool
+import com.piperos.services.sdk.IPiperPhoneAssistant
+import com.piperos.services.sdk.IPiperQr
+import com.piperos.services.sdk.IPiperTwoFactor
+import com.piperos.services.sdk.IPiperViewRemote
 import com.piperos.services.sdk.PiperServicesSdk
 
 /** Private data/permission bridge. Only the separately signed Services app can call it. */
@@ -19,6 +30,97 @@ class PiperServicesService : Service() {
                 execute(operation.orEmpty(), payload ?: Bundle())
                     .apply { putBoolean("ok", true) }
             }.getOrElse { failure(it.message ?: "PiperOS host operation failed") }
+        }
+
+        override fun getPiperOSTool(): IPiperOSTool? =
+            if (isTrustedServicesCaller()) piperOSToolApi else null
+    }
+
+    private val piperOSToolApi = object : IPiperOSTool.Stub() {
+        override fun getApiVersion(): Int = PIPEROS_TOOL_API_VERSION
+
+        override fun getHealth(): Bundle {
+            if (!isTrustedFeatureCaller()) return failure("Untrusted PiperOS Tool API caller")
+            return Bundle().apply {
+                putBoolean("ok", true)
+                putInt("api_version", PIPEROS_TOOL_API_VERSION)
+                putString("tool_version", BuildConfig.VERSION_NAME)
+                putStringArrayList("implemented_features", arrayListOf("phone_assistant", "app_updates"))
+                putStringArrayList("contract_features", arrayListOf("authentication", "browser", "qr", "media", "two_factor", "fake_map_gps", "view_remote", "adb", "files"))
+            }
+        }
+
+        override fun getAuthentication(): IPiperAuthentication = authenticationApi
+        override fun getBrowser(): IPiperBrowser = browserApi
+        override fun getQr(): IPiperQr = qrApi
+        override fun getMedia(): IPiperMedia = mediaApi
+        override fun getTwoFactor(): IPiperTwoFactor = twoFactorApi
+        override fun getFakeMapGps(): IPiperFakeMapGps = fakeMapGpsApi
+        override fun getViewRemote(): IPiperViewRemote = viewRemoteApi
+        override fun getAdb(): IPiperAdb = adbApi
+        override fun getFiles(): IPiperFiles = filesApi
+        override fun getPhoneAssistant(): IPiperPhoneAssistant = phoneAssistantApi
+    }
+
+    private val authenticationApi = object : IPiperAuthentication.Stub() {
+        override fun invoke(action: String?, arguments: Bundle?) = dispatchFeature("authentication", action.orEmpty(), arguments ?: Bundle())
+    }
+    private val browserApi = object : IPiperBrowser.Stub() {
+        override fun invoke(action: String?, arguments: Bundle?) = dispatchFeature("browser", action.orEmpty(), arguments ?: Bundle())
+    }
+    private val qrApi = object : IPiperQr.Stub() {
+        override fun invoke(action: String?, arguments: Bundle?) = dispatchFeature("qr", action.orEmpty(), arguments ?: Bundle())
+    }
+    private val mediaApi = object : IPiperMedia.Stub() {
+        override fun invoke(action: String?, arguments: Bundle?) = dispatchFeature("media", action.orEmpty(), arguments ?: Bundle())
+    }
+    private val twoFactorApi = object : IPiperTwoFactor.Stub() {
+        override fun invoke(action: String?, arguments: Bundle?) = dispatchFeature("two_factor", action.orEmpty(), arguments ?: Bundle())
+    }
+    private val fakeMapGpsApi = object : IPiperFakeMapGps.Stub() {
+        override fun invoke(action: String?, arguments: Bundle?) = dispatchFeature("fake_map_gps", action.orEmpty(), arguments ?: Bundle())
+    }
+    private val viewRemoteApi = object : IPiperViewRemote.Stub() {
+        override fun invoke(action: String?, arguments: Bundle?) = dispatchFeature("view_remote", action.orEmpty(), arguments ?: Bundle())
+    }
+    private val adbApi = object : IPiperAdb.Stub() {
+        override fun invoke(action: String?, arguments: Bundle?) = dispatchFeature("adb", action.orEmpty(), arguments ?: Bundle())
+    }
+    private val filesApi = object : IPiperFiles.Stub() {
+        override fun invoke(action: String?, arguments: Bundle?) = dispatchFeature("files", action.orEmpty(), arguments ?: Bundle())
+    }
+    private val phoneAssistantApi = object : IPiperPhoneAssistant.Stub() {
+        override fun invoke(action: String?, arguments: Bundle?) = dispatchFeature("phone_assistant", action.orEmpty(), arguments ?: Bundle())
+    }
+
+    private fun dispatchFeature(feature: String, action: String, arguments: Bundle): Bundle {
+        if (!isTrustedFeatureCaller()) return failure("Untrusted PiperOS Tool API caller")
+        if (action == "health") return Bundle().apply {
+            putBoolean("ok", true)
+            putString("feature", feature)
+            putBoolean("implemented", feature == "phone_assistant")
+            putString("state", if (feature == "phone_assistant") "ready" else "contract_only")
+        }
+        if (feature == "phone_assistant") {
+            val operation = when (action) {
+                "status" -> PiperServicesSdk.OP_PHONE_ASSISTANT_STATUS
+                "refresh" -> PiperServicesSdk.OP_PHONE_ASSISTANT_REFRESH
+                else -> return failure("Unsupported phone_assistant action")
+            }
+            return runCatching { execute(operation, arguments).apply { putBoolean("ok", true) } }
+                .getOrElse { failure(it.message ?: "Phone Assistant IPC failed") }
+        }
+        return failure("No implementation is registered for $feature.$action")
+    }
+
+    private fun isTrustedFeatureCaller(): Boolean {
+        val packages = packageManager.getPackagesForUid(Binder.getCallingUid()).orEmpty()
+        return packages.any { caller ->
+            if (caller == packageName) return@any true
+            if (caller != SERVICES_PACKAGE) return@any false
+            val digest = runCatching { SERVICES_ROOT_CERT_SHA256.chunked(2).map { it.toInt(16).toByte() }.toByteArray() }.getOrNull()
+                ?: return@any false
+            runCatching { packageManager.hasSigningCertificate(caller, digest, PackageManager.CERT_INPUT_SHA256) }.getOrDefault(false)
         }
     }
 
@@ -42,6 +144,7 @@ class PiperServicesService : Service() {
             putString("tool_version", BuildConfig.VERSION_NAME)
             putLong("latency_ms", 0L)
             putString("sdk_client_version", PiperServicesSdk.SDK_VERSION)
+            putInt("tool_api_version", PIPEROS_TOOL_API_VERSION)
         }
         PiperServicesSdk.OP_PHONE_ASSISTANT_STATUS -> Bundle().apply {
             val signedIn = FirebaseAuth.getInstance().currentUser != null
@@ -101,8 +204,9 @@ class PiperServicesService : Service() {
     }
 
     companion object {
-        const val SERVICE_VERSION = "1.0.2"
+        const val SERVICE_VERSION = "1.0.3"
         const val ACTION_BIND_HOST = "com.piper.os.tool.action.BIND_PIPEROS_HOST"
+        const val PIPEROS_TOOL_API_VERSION = 2
         const val SERVICES_PACKAGE = "com.piperostool.services"
         // SHA-256 of the separately managed Services app root signing certificate.
         private const val SERVICES_ROOT_CERT_SHA256 = "7524F93E859F83B87F68C1E42A25B5D8B9EAE81F130E28728A0DB658D756E473"

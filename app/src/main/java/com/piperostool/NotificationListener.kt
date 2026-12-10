@@ -53,9 +53,10 @@ class NotificationListener : NotificationListenerService() {
             return
         }
         nextDependencyCheckAt = now + 30_000L
-        com.piperos.services.sdk.PiperServicesSdk.request(
+        com.piperos.services.sdk.PiperServicesSdk.invokeFeature(
             applicationContext,
-            com.piperos.services.sdk.PiperServicesSdk.OP_PHONE_ASSISTANT_STATUS
+            com.piperos.services.sdk.PiperServicesSdk.Feature.PHONE_ASSISTANT,
+            "status"
         ) { response ->
             servicesAvailable = response.ok
             onChecked(servicesAvailable)
