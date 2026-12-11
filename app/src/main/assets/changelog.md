@@ -2,6 +2,7 @@
 
 ## 4.0.2 — Bản chính thức
 - Nâng PiperOS Tool lên versionCode 126; SDK và Services lên 1.0.4, versionCode 104.
+- Sửa kiểm tra signer/lineage của APK cập nhật trên Android 16 và ROM OEM: đối chiếu lịch sử chứng chỉ do PackageManager đọc từ APK đích với bản đang cài.
 - Sửa cập nhật từ Preview/Beta sang Stable: chọn bản ổn định ngay cả khi tên phiên bản thấp hơn, sau đó xác thực versionCode thực trong APK trước khi cho cài.
 - Không ẩn nút cài sau khi tải chỉ vì tên kênh Stable thấp hơn tên Preview/Beta; vẫn chặn APK có versionCode thấp hơn.
 - Cho phép chuyển kênh khi versionCode bằng nhau nhưng tên bản khác, đồng thời giữ xác minh package và signer/lineage.

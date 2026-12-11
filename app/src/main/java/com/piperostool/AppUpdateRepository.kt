@@ -444,32 +444,43 @@ internal object AppUpdateRepository {
             v4SignatureFile = v4SignatureFile.takeIf { it.isFile },
             requireV4 = requiresV4Signature(release.tag)
         )
-        val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+        val archive = context.packageManager.getPackageArchiveInfo(
+            file.absolutePath,
+            PackageManager.GET_SIGNING_CERTIFICATES
+        )
             ?: throw IOException("Tệp tải xuống không phải APK hợp lệ")
         if (archive.packageName != context.packageName)
             throw IOException("APK thuộc ứng dụng khác: ${archive.packageName}")
         val installed = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        val signingInfo = installed.signingInfo
-        val currentSigners = signingInfo?.apkContentsSigners
+        val targetSigningInfo = archive.signingInfo
+        val installedSigningInfo = installed.signingInfo
+        val targetSigners = targetSigningInfo?.apkContentsSigners
             ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
-        val installedHistory = signingInfo?.signingCertificateHistory
+        val targetHistory = targetSigningInfo?.signingCertificateHistory
+            ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty().ifEmpty { targetSigners }
+        val currentSigners = installedSigningInfo?.apkContentsSigners
             ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
-        // Compare against the identity Android actually selects for this API.
-        // On Android 17, V3.2 makes the PQC signer current and adds the classical
-        // signer immediately before it. ApkVerifier.signerCertificates reports
-        // the V3.1 fallback signer there, so comparing it directly rejects valid
-        // re-installs/updates of a V3.2-signed PiperOS build.
-        val trustedPlatformHistory = ApkSignatureSchemeChecker.platformSigningHistory(platformApi, checkedSchemes)
-        val primarySchemeSigners = checkedSchemes
-            .filterNot { it.version == 32 }
-            .flatMap { it.signerSha256 }
+        val installedHistory = installedSigningInfo?.signingCertificateHistory
+            ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
+        // PackageManager parses the candidate APK using this device's actual
+        // signer selection, including V3.2 where the platform supports it. Do
+        // not infer that identity from SDK_INT: preview/dev signature handling
+        // can differ across OEM builds with the same API level.
+        val verifiedSchemeHistory = checkedSchemes
+            .filter { it.version != 4 && it.verified }
+            .flatMap { it.signerSha256 + it.signerLineageSha256.values.flatten() }
             .toSet()
-        if (primarySchemeSigners.isEmpty() || !trustedPlatformHistory.containsAll(primarySchemeSigners))
-            throw IOException("Chứng chỉ của một scheme chữ ký không nằm trong signer/lineage đáng tin cậy")
         val installedIdentityHistory = installedHistory.ifEmpty { currentSigners }
-        if (currentSigners.isEmpty() ||
-            !trustedPlatformHistory.containsAll(currentSigners) ||
-            !trustedPlatformHistory.containsAll(installedIdentityHistory)
+        val targetHasMultipleSigners = targetSigningInfo?.hasMultipleSigners() == true
+        val installedHasMultipleSigners = installedSigningInfo?.hasMultipleSigners() == true
+        val signerHistoryMatches = if (targetHasMultipleSigners || installedHasMultipleSigners) {
+            targetHasMultipleSigners && installedHasMultipleSigners && targetSigners == currentSigners
+        } else {
+            targetHistory.containsAll(installedIdentityHistory) &&
+                targetHistory.containsAll(currentSigners)
+        }
+        if (targetSigners.isEmpty() || currentSigners.isEmpty() || verifiedSchemeHistory.isEmpty() ||
+            !targetHistory.containsAll(verifiedSchemeHistory) || !signerHistoryMatches
         ) {
             throw IOException("Chứng chỉ ký hoặc lineage không khớp với bản đang cài. Bản debug và APK dùng khóa khác không thể cập nhật đè.")
         }
