@@ -31,6 +31,28 @@ object GoogleFirebaseSignIn {
         linkToCurrentUser: Boolean = false,
         onComplete: (FirebaseUser?, Boolean, Exception?) -> Unit
     ) {
+        val operation = if (linkToCurrentUser) "link" else "sign_in"
+        PiperCoreGate.check(
+            activity,
+            com.piperos.services.sdk.PiperServicesSdk.Feature.AUTHENTICATION,
+            operation
+        ) { missing ->
+            if (missing != null) {
+                onBusy(false)
+                onComplete(null, false, IllegalStateException("$missing chưa sẵn sàng; đã chặn xác thực Google."))
+            } else if (!activity.isFinishing && !activity.isDestroyed) {
+                launchAuthorized(activity, auth, onBusy, linkToCurrentUser, onComplete)
+            }
+        }
+    }
+
+    private fun launchAuthorized(
+        activity: AppCompatActivity,
+        auth: FirebaseAuth,
+        onBusy: (Boolean) -> Unit,
+        linkToCurrentUser: Boolean,
+        onComplete: (FirebaseUser?, Boolean, Exception?) -> Unit
+    ) {
         val currentUser = auth.currentUser
         if (linkToCurrentUser && currentUser == null) {
             onComplete(null, false, IllegalStateException(activity.getString(R.string.linked_accounts_no_user)))
@@ -75,7 +97,7 @@ object GoogleFirebaseSignIn {
                 val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
                 val googleToken = googleCredential.idToken
                 if (linkToCurrentUser && !currentUser?.email.isNullOrBlank() &&
-                    !currentUser?.email.equals(googleCredential.id, ignoreCase = true)
+                    !currentUser.email.equals(googleCredential.id, ignoreCase = true)
                 ) {
                     onBusy(false)
                     onComplete(null, false, GoogleAccountEmailMismatchException())
@@ -165,7 +187,6 @@ object AuthProviderMessages {
             "ERROR_OPERATION_NOT_ALLOWED" -> context.getString(R.string.auth_error_operation_disabled)
             "ERROR_TOO_MANY_REQUESTS" -> context.getString(R.string.auth_error_too_many_requests)
             "ERROR_NETWORK_REQUEST_FAILED" -> context.getString(R.string.auth_network_error)
-            "ERROR_REQUIRES_RECENT_LOGIN" -> context.getString(R.string.auth_error_recent_login)
             "ERROR_EXPIRED_ACTION_CODE", "ERROR_INVALID_ACTION_CODE" ->
                 context.getString(R.string.auth_error_expired_action)
             "ERROR_APP_NOT_AUTHORIZED", "ERROR_INVALID_API_KEY" ->

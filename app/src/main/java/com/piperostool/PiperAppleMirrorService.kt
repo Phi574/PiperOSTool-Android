@@ -72,12 +72,27 @@ class PiperAppleMirrorService : Service(), RaopCallbackHandler, LogListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopReceiver()
-            ACTION_START -> startReceiver(
-                intent.getStringExtra(EXTRA_NAME).orEmpty(),
-                intent.getIntExtra(EXTRA_WIDTH, 1920),
-                intent.getIntExtra(EXTRA_HEIGHT, 1080),
-                intent.getIntExtra(EXTRA_FPS, 60)
-            )
+            ACTION_START -> {
+                val startRequest = intent ?: return START_NOT_STICKY
+                PiperCoreGate.check(
+                    this,
+                    com.piperos.services.sdk.PiperServicesSdk.Feature.MEDIA,
+                    "cast"
+                ) { missing ->
+                    if (missing == null) {
+                        startReceiver(
+                            startRequest.getStringExtra(EXTRA_NAME).orEmpty(),
+                            startRequest.getIntExtra(EXTRA_WIDTH, 1920),
+                            startRequest.getIntExtra(EXTRA_HEIGHT, 1080),
+                            startRequest.getIntExtra(EXTRA_FPS, 60)
+                        )
+                    } else {
+                        addDiagnostic("PiperOS Media bị chặn: $missing chưa sẵn sàng.", false)
+                        publishState(STATE_ERROR, "$missing chưa sẵn sàng")
+                        stopSelfResult(startId)
+                    }
+                }
+            }
         }
         return START_NOT_STICKY
     }

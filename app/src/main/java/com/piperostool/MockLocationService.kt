@@ -96,7 +96,11 @@ class MockLocationService : Service() {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .build())
-            PiperCoreGate.check(this) { missing ->
+            PiperCoreGate.check(
+                this,
+                com.piperos.services.sdk.PiperServicesSdk.Feature.FAKE_MAP_GPS,
+                "start"
+            ) { missing ->
                 if (missing != null) {
                     MockLocationRuntimeStore.clear(this)
                     snapshot = State(error = "$missing không sẵn sàng; đã dừng mô phỏng vị trí.")

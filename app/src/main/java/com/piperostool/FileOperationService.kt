@@ -39,7 +39,9 @@ class FileOperationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
-            cancelled.set(true)
+            PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.FILES, "cancel") { missing ->
+                if (missing == null) cancelled.set(true)
+            }
             return START_NOT_STICKY
         }
         if (job?.isActive == true || intent == null) return START_NOT_STICKY
@@ -50,6 +52,22 @@ class FileOperationService : Service() {
             ?: return START_NOT_STICKY
         val target = intent.getStringExtra(EXTRA_TARGET)?.let(::File) ?: return START_NOT_STICKY
         val action = intent.action ?: return START_NOT_STICKY
+        val coreOperation = when (action) {
+            ACTION_COMPRESS -> "compress"
+            ACTION_EXTRACT -> "extract"
+            ACTION_BACKUP -> "backup"
+            ACTION_DELETE -> "delete"
+            ACTION_COPY -> "copy"
+            ACTION_MOVE -> "move"
+            else -> return START_NOT_STICKY
+        }
+        PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.FILES, coreOperation) { missing ->
+            if (missing != null) {
+                sendBroadcast(Intent(ACTION_FINISHED).setPackage(packageName).putExtra(EXTRA_SUCCESS, false)
+                    .putExtra(EXTRA_MESSAGE, "$missing không sẵn sàng; tác vụ tệp đã bị chặn."))
+                stopSelfResult(startId)
+                return@check
+            }
         cancelled.set(false)
         running = true
         currentAction = action
@@ -106,6 +124,7 @@ class FileOperationService : Service() {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             }
+        }
         }
         return START_NOT_STICKY
     }

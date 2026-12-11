@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.2 — Bản chính thức
+- Nâng PiperOS Tool lên versionCode 126; SDK và Services lên 1.0.4, versionCode 104.
+- Sửa cập nhật từ Preview/Beta sang Stable: chọn bản ổn định ngay cả khi tên phiên bản thấp hơn, sau đó xác thực versionCode thực trong APK trước khi cho cài.
+- Không ẩn nút cài sau khi tải chỉ vì tên kênh Stable thấp hơn tên Preview/Beta; vẫn chặn APK có versionCode thấp hơn.
+- Cho phép chuyển kênh khi versionCode bằng nhau nhưng tên bản khác, đồng thời giữ xác minh package và signer/lineage.
+- Giới hạn chiều cao khung LOG trong SDK và Services; log tự làm mới và cuộn riêng bên trong khung.
+
 ## 4.0.1.PRE — IPC/WorkManager
 - Nâng PiperOS Tool lên versionCode 125; SDK và Services lên 1.0.3.PRE, versionCode 103.
 - Nối IPiperOSTool vào Binder của Tool và Services; root API trả các sub-interface có phạm vi riêng cho Authentication, Browser, QR, Media, 2FA, Fake Map GPS, View Remote, ADB, Tệp tin và Trợ lý điện thoại.

@@ -106,6 +106,7 @@ class PiperQrActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = finish()
         })
+        PiperCoreGate.guard(this, "PiperOS QR")
     }
 
     private fun applyInsets() {
@@ -145,16 +146,24 @@ class PiperQrActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnPiperQrCreateTab).setOnClickListener { selectQrTab(create = true) }
         findViewById<View>(R.id.btnPiperQrScanTab).setOnClickListener { selectQrTab(create = false) }
         renderQrTabSelector(animate = false)
-        findViewById<View>(R.id.btnPiperQrStartGenerate).setOnClickListener { generate() }
+        findViewById<View>(R.id.btnPiperQrStartGenerate).setOnClickListener {
+            PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.QR, "generate") { missing ->
+                if (missing == null) generate() else Toast.makeText(this, "$missing không sẵn sàng; không thể tạo QR.", Toast.LENGTH_LONG).show()
+            }
+        }
         findViewById<View>(R.id.btnPiperQrStartScan).setOnClickListener {
-            scanLauncher.launch(
-                ScanOptions()
-                    .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt(getString(R.string.qr_scan_help))
-                    .setBeepEnabled(false)
-                    .setOrientationLocked(true)
-                    .setCaptureActivity(PiperQrCaptureActivity::class.java)
-            )
+            PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.QR, "scan") { missing ->
+                if (missing == null) {
+                    scanLauncher.launch(
+                        ScanOptions()
+                            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            .setPrompt(getString(R.string.qr_scan_help))
+                            .setBeepEnabled(false)
+                            .setOrientationLocked(true)
+                            .setCaptureActivity(PiperQrCaptureActivity::class.java)
+                    )
+                } else Toast.makeText(this, "$missing không sẵn sàng; không thể quét QR.", Toast.LENGTH_LONG).show()
+            }
         }
         findViewById<View>(R.id.btnPiperQrCopy).setOnClickListener {
             generatedPayload?.let { copy(it) }

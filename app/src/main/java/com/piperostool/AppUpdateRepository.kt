@@ -86,10 +86,29 @@ internal object AppUpdateRepository {
 
     fun nextRelease(releases: List<AppRelease>, current: String, channel: Channel): AppRelease? {
         val local = version(current) ?: return null
-        return releases.asSequence()
+        val newer = releases.asSequence()
             .filter { isEligible(it.tag, channel) }
             .filter { candidate -> version(candidate.tag)?.let { it > local } == true }
             .minByOrNull { version(it.tag)!! }
+        if (newer != null) return newer
+
+        // A user can move from a later-named Preview/Beta build back to the
+        // official channel. The APK's versionCode, checked after download,
+        // decides whether Android can install it; tag ordering alone must not
+        // hide the Stable release from the updater.
+        if (channel == Channel.STABLE && local.stage.isNotBlank()) {
+            return releases.asSequence()
+                .filter { isEligible(it.tag, channel) }
+                .maxByOrNull { version(it.tag)!! }
+        }
+        return null
+    }
+
+    fun isStableChannelSwitch(release: AppRelease, current: String, selectedChannel: Channel): Boolean {
+        if (selectedChannel != Channel.STABLE || this.channel(release.tag) != Channel.STABLE) return false
+        val local = version(current) ?: return false
+        val remote = version(release.tag) ?: return false
+        return local.stage.isNotBlank() && remote <= local
     }
 
     fun requiredMigrationRelease(releases: List<AppRelease>, current: String): AppRelease? {
@@ -104,8 +123,13 @@ internal object AppUpdateRepository {
 
     fun laterReleases(releases: List<AppRelease>, current: String, channel: Channel): List<AppRelease> {
         val local = version(current) ?: return emptyList()
-        return releases.filter { isEligible(it.tag, channel) && version(it.tag)?.let { v -> v > local } == true }
+        val later = releases.filter { isEligible(it.tag, channel) && version(it.tag)?.let { v -> v > local } == true }
             .sortedBy { version(it.tag) }
+        if (later.isNotEmpty()) return later
+        if (channel == Channel.STABLE && local.stage.isNotBlank()) {
+            return listOfNotNull(releases.filter { isEligible(it.tag, channel) }.maxByOrNull { version(it.tag)!! })
+        }
+        return emptyList()
     }
 
     internal fun apkFileName(release: AppRelease): String {
@@ -451,17 +475,23 @@ internal object AppUpdateRepository {
         }
         if (archive.longVersionCode < installed.longVersionCode)
             throw IOException("Mã phiên bản APK (${archive.longVersionCode}) thấp hơn bản đang cài (${installed.longVersionCode})")
-        if (archive.longVersionCode == installed.longVersionCode && !release.allowSameVersionInstall) {
-            val installedVersion = version(installed.versionName.orEmpty())
-            val downloadedVersion = version(archive.versionName.orEmpty())
-            if (installedVersion == null || downloadedVersion == null || downloadedVersion <= installedVersion) {
-                throw IOException(
-                    "APK dùng lại versionCode ${archive.longVersionCode}; tên phiên bản phải mới hơn bản đang cài"
-                )
-            }
+        if (archive.longVersionCode == installed.longVersionCode &&
+            !release.allowSameVersionInstall &&
+            archive.versionName == installed.versionName
+        ) {
+            throw IOException("APK này có cùng versionCode và tên phiên bản với bản đang cài; hãy chọn bản cập nhật hoặc tải lại bản hiện tại")
         }
         if (version(archive.versionName.orEmpty()) != version(release.tag))
             throw IOException("Phiên bản trong APK không khớp với bản phát hành ${release.tag}")
+    }
+
+    fun isDownloadedVersionInstallable(context: Context, file: File, allowSameVersionInstall: Boolean = false): Boolean {
+        val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) ?: return false
+        if (archive.packageName != context.packageName) return false
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0)
+        return archive.longVersionCode > installed.longVersionCode ||
+            (archive.longVersionCode == installed.longVersionCode &&
+                (allowSameVersionInstall || archive.versionName != installed.versionName))
     }
 
     fun downloadedApk(context: Context, release: AppRelease): File {

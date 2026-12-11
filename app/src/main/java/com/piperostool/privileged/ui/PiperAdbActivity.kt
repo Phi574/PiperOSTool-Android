@@ -179,6 +179,19 @@ class PiperAdbActivity : AppCompatActivity() {
 
     private fun refreshConnection(forceReconnect: Boolean = false) {
         if (busy || actionJob?.isActive == true) return
+        val operation = if (forceReconnect) "connect" else "status"
+        PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.ADB, operation) { missing ->
+            if (missing != null) {
+                stateView.setText(R.string.piper_adb_checking)
+                detailView.text = "$missing chưa sẵn sàng; đã chặn yêu cầu ADB."
+            } else if (!isFinishing && !isDestroyed) {
+                refreshConnectionAuthorized(forceReconnect)
+            }
+        }
+    }
+
+    private fun refreshConnectionAuthorized(forceReconnect: Boolean) {
+        if (busy || actionJob?.isActive == true) return
         actionJob = lifecycleScope.launch {
             logSinceTimestamp = System.currentTimeMillis() - 1_000
             setBusy(true)
@@ -208,6 +221,19 @@ class PiperAdbActivity : AppCompatActivity() {
     }
 
     private fun setAdbEnabled(enabled: Boolean) {
+        if (busy || actionJob?.isActive == true || enabled == adbEnabled) return
+        val operation = if (enabled) "connect" else "disconnect"
+        PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.ADB, operation) { missing ->
+            if (missing != null) {
+                setSwitchChecked(adbEnabled)
+                detailView.text = "$missing chưa sẵn sàng; đã chặn yêu cầu ADB."
+            } else if (!isFinishing && !isDestroyed) {
+                setAdbEnabledAuthorized(enabled)
+            }
+        }
+    }
+
+    private fun setAdbEnabledAuthorized(enabled: Boolean) {
         if (busy || actionJob?.isActive == true || enabled == adbEnabled) return
         actionJob = lifecycleScope.launch {
             logSinceTimestamp = System.currentTimeMillis() - 1_000
@@ -243,20 +269,29 @@ class PiperAdbActivity : AppCompatActivity() {
     }
 
     private fun setClientPermission(button: SwitchMaterial, permission: String, granted: Boolean) {
-        button.isEnabled = false
-        lifecycleScope.launch {
-            val saved = client.setClientPermission(permission, granted)
-            button.isEnabled = true
-            if (!saved) {
+        PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.ADB, "configure") { missing ->
+            if (missing != null) {
                 suppressAccessCallback = true
                 button.isChecked = !granted
                 suppressAccessCallback = false
-                Toast.makeText(this@PiperAdbActivity, "Không lưu được quyền client PiperOS", Toast.LENGTH_SHORT).show()
-            } else {
-                appendLocalLog(
-                    "Đã ${if (granted) "cấp" else "thu hồi"} quyền $permission cho PiperOS Tool",
-                    if (granted) Color.rgb(34, 197, 94) else Color.rgb(239, 68, 68)
-                )
+                detailView.text = "$missing chưa sẵn sàng; không thể đổi quyền ADB."
+                return@check
+            }
+            button.isEnabled = false
+            lifecycleScope.launch {
+                val saved = client.setClientPermission(permission, granted)
+                button.isEnabled = true
+                if (!saved) {
+                    suppressAccessCallback = true
+                    button.isChecked = !granted
+                    suppressAccessCallback = false
+                    Toast.makeText(this@PiperAdbActivity, "Không lưu được quyền client PiperOS", Toast.LENGTH_SHORT).show()
+                } else {
+                    appendLocalLog(
+                        "Đã ${if (granted) "cấp" else "thu hồi"} quyền $permission cho PiperOS Tool",
+                        if (granted) Color.rgb(34, 197, 94) else Color.rgb(239, 68, 68)
+                    )
+                }
             }
         }
     }
@@ -417,6 +452,16 @@ class PiperAdbActivity : AppCompatActivity() {
     }
 
     private fun beginPairing() {
+        PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.ADB, "pair") { missing ->
+            if (missing != null) {
+                detailView.text = "$missing chưa sẵn sàng; không thể bắt đầu ghép đôi ADB."
+            } else if (!isFinishing && !isDestroyed) {
+                beginPairingAuthorized()
+            }
+        }
+    }
+
+    private fun beginPairingAuthorized() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             PiperDialog.showMessage(this, getString(R.string.piper_adb_title), getString(R.string.piper_adb_android_version_required))
             return

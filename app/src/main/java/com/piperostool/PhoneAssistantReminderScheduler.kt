@@ -18,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 object PhoneAssistantReminderScheduler {
@@ -104,7 +105,17 @@ object PhoneAssistantReminderScheduler {
     }
 
     internal fun runChecks(context: Context) {
-        if (!com.piperos.services.sdk.PiperServicesSdk.checkNow(context).available) {
+        val authorized = CountDownLatch(1)
+        var operationAllowed = false
+        com.piperos.services.sdk.PiperServicesSdk.authorizeFeature(
+            context,
+            com.piperos.services.sdk.PiperServicesSdk.Feature.PHONE_ASSISTANT,
+            "remind"
+        ) { response ->
+            operationAllowed = response.ok && response.values.getBoolean("authorized")
+            authorized.countDown()
+        }
+        if (!runCatching { authorized.await(8, TimeUnit.SECONDS) && operationAllowed }.getOrDefault(false)) {
             cancelLocally(context)
             return
         }

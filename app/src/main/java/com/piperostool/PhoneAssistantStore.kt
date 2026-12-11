@@ -524,29 +524,44 @@ object PhoneAssistantStore {
     }
 
     fun recordNotification(context: Context, sbn: StatusBarNotification) {
-        if (!enabled(context) || !isWatchingApp(context, sbn.packageName)) return
-
-        val preview = showNotificationPreview(context, sbn.packageName)
         val extras = sbn.notification.extras
-        val title = if (preview) {
-            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().cleanText(160)
-        } else null
-        val text = if (preview) {
-            (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-                ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().cleanText(260)
-        } else null
         val key = sbn.key ?: "${sbn.packageName}:${sbn.id}:${sbn.tag.orEmpty()}"
+        recordNotificationPayload(
+            context = context,
+            key = key,
+            packageName = sbn.packageName,
+            title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+            text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+                ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty(),
+            category = sbn.notification.category.orEmpty(),
+            postedAt = sbn.postTime
+        )
+    }
+
+    fun recordNotificationPayload(
+        context: Context,
+        key: String,
+        packageName: String,
+        title: String,
+        text: String,
+        category: String,
+        postedAt: Long
+    ) {
+        if (!enabled(context) || !isWatchingApp(context, packageName)) return
+        val preview = showNotificationPreview(context, packageName)
+        val safeTitle = title.takeIf { preview }?.cleanText(160).orEmpty()
+        val safeText = text.takeIf { preview }?.cleanText(260).orEmpty()
         synchronized(eventLock) {
             val now = System.currentTimeMillis()
             val events = readEventsLocked(context)
             val existing = events.optJSONObject(events.indexOfEvent(key))
             val event = JSONObject()
                 .put("key", key)
-                .put("package", sbn.packageName)
-                .put("title", title.orEmpty())
-                .put("text", text.orEmpty())
-                .put("notificationCategory", sbn.notification.category.orEmpty())
-                .put("postedAt", existing?.optLong("postedAt")?.takeIf { it > 0 } ?: now)
+                .put("package", packageName)
+                .put("title", safeTitle)
+                .put("text", safeText)
+                .put("notificationCategory", category)
+                .put("postedAt", existing?.optLong("postedAt")?.takeIf { it > 0 } ?: postedAt.takeIf { it > 0 } ?: now)
                 .put("lastRemindedAt", existing?.optLong("lastRemindedAt") ?: 0L)
             val next = JSONArray()
             for (i in 0 until events.length()) {

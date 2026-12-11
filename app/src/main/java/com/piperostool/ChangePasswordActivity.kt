@@ -182,15 +182,26 @@ class ChangePasswordActivity : AppCompatActivity() {
         submitting = true
         submit.isEnabled = false
         submit.text = getString(R.string.security_password_saving)
-        user.reauthenticate(EmailAuthProvider.getCredential(email, old)).addOnCompleteListener(this) { reauth ->
-            if (!reauth.isSuccessful) return@addOnCompleteListener finishSubmit(reauth.exception)
-            user.updatePassword(fresh).addOnCompleteListener(this) { update ->
-                if (!update.isSuccessful) return@addOnCompleteListener finishSubmit(update.exception)
-                DeviceSessionManager.revokeOtherSessions(this) { revoked ->
-                    Toast.makeText(this,
-                        if (revoked) R.string.sessions_password_changed else R.string.security_password_changed_sessions_warning,
-                        Toast.LENGTH_LONG).show()
-                    finish()
+        PiperCoreGate.check(
+            this,
+            com.piperos.services.sdk.PiperServicesSdk.Feature.AUTHENTICATION,
+            "change_password"
+        ) { missing ->
+            if (missing != null) {
+                finishSubmit(IllegalStateException("$missing chưa sẵn sàng; đã chặn đổi mật khẩu."))
+                return@check
+            }
+            if (isFinishing || isDestroyed) return@check
+            user.reauthenticate(EmailAuthProvider.getCredential(email, old)).addOnCompleteListener(this) { reauth ->
+                if (!reauth.isSuccessful) return@addOnCompleteListener finishSubmit(reauth.exception)
+                user.updatePassword(fresh).addOnCompleteListener(this) { update ->
+                    if (!update.isSuccessful) return@addOnCompleteListener finishSubmit(update.exception)
+                    DeviceSessionManager.revokeOtherSessions(this) { revoked ->
+                        Toast.makeText(this,
+                            if (revoked) R.string.sessions_password_changed else R.string.security_password_changed_sessions_warning,
+                            Toast.LENGTH_LONG).show()
+                        finish()
+                    }
                 }
             }
         }
@@ -234,17 +245,30 @@ class ChangePasswordActivity : AppCompatActivity() {
         sendingReset = true
         forgot.isEnabled = false
         forgot.text = getString(R.string.security_reset_sending)
-        auth.useAppLanguage()
-        auth.sendPasswordResetEmail(email).addOnCompleteListener(this) { task ->
-            sendingReset = false
-            if (task.isSuccessful) {
-                val sentAt = System.currentTimeMillis()
-                val sentTimes = recent + sentAt
-                prefs.edit().putString(key, sentTimes.joinToString(",")).apply()
-                if (sentTimes.size >= RESET_LIMIT) prefs.edit().putLong(blockedUntilKey, sentAt + RESET_WINDOW_MS).apply()
-                Toast.makeText(this, R.string.security_reset_email_sent, Toast.LENGTH_LONG).show()
-            } else showAuthError(this, task.exception)
-            updateResetButtonState()
+        PiperCoreGate.check(
+            this,
+            com.piperos.services.sdk.PiperServicesSdk.Feature.AUTHENTICATION,
+            "password_reset"
+        ) { missing ->
+            if (missing != null) {
+                sendingReset = false
+                Toast.makeText(this, "$missing chưa sẵn sàng; đã chặn gửi email đặt lại.", Toast.LENGTH_LONG).show()
+                updateResetButtonState()
+                return@check
+            }
+            if (isFinishing || isDestroyed) return@check
+            auth.useAppLanguage()
+            auth.sendPasswordResetEmail(email).addOnCompleteListener(this) { task ->
+                sendingReset = false
+                if (task.isSuccessful) {
+                    val sentAt = System.currentTimeMillis()
+                    val sentTimes = recent + sentAt
+                    prefs.edit().putString(key, sentTimes.joinToString(",")).apply()
+                    if (sentTimes.size >= RESET_LIMIT) prefs.edit().putLong(blockedUntilKey, sentAt + RESET_WINDOW_MS).apply()
+                    Toast.makeText(this, R.string.security_reset_email_sent, Toast.LENGTH_LONG).show()
+                } else showAuthError(this, task.exception)
+                updateResetButtonState()
+            }
         }
     }
 

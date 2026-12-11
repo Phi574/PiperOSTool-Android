@@ -31,7 +31,7 @@
 
 ## Tải ứng dụng và cập nhật
 
-Bản phát hành trước: **4.0.0**, versionCode **124** · bản làm việc: **4.0.1.PRE**, versionCode **125**, yêu cầu Android 11 trở lên.
+Bản nguồn đang chuẩn bị: PiperOS Tool **4.0.2**, versionCode **126**; SDK **1.0.4**, versionCode **104**; Services **1.0.4**, versionCode **104**. Yêu cầu Android 11 trở lên. Các liên kết dưới đây trỏ tới những bản đã phát hành trên GitHub.
 
 - [Tải PiperOS Tool 4.0.0](https://github.com/Phi574/PiperOSTool-Android/releases/tag/v4.0.0)
 - [PiperOS SDK 1.0.2.PRE](https://github.com/Phi574/SDK_PiperOS_Tool/releases/tag/v1.0.2.PRE)

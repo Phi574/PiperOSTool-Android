@@ -244,11 +244,10 @@ class PiperMediaActivity : AppCompatActivity() {
             if (!hasMediaPermission()) {
                 requestLibraryAccess()
             } else {
-                refresh.animate()
-                    .rotationBy(360f)
-                    .setDuration(550L)
-                    .start()
-                scanLibrary(showResult = true)
+                authorizeMediaAction("open") {
+                    refresh.animate().rotationBy(360f).setDuration(550L).start()
+                    scanLibrary(showResult = true)
+                }
             }
         }
         searchButton.setOnClickListener {
@@ -271,39 +270,43 @@ class PiperMediaActivity : AppCompatActivity() {
             showFilter(currentFilter)
         }
         findViewById<View>(R.id.mediaPrevious).setOnClickListener {
-            controller?.seekToPreviousMediaItem()
+            authorizeMediaAction("seek") { controller?.seekToPreviousMediaItem() }
         }
         findViewById<View>(R.id.mediaNext).setOnClickListener {
-            controller?.seekToNextMediaItem()
+            authorizeMediaAction("seek") { controller?.seekToNextMediaItem() }
         }
         playPause.setOnClickListener {
-            controller?.let { if (it.isPlaying) it.pause() else it.play() }
+            controller?.let { active ->
+                authorizeMediaAction(if (active.isPlaying) "pause" else "play") {
+                    if (active.isPlaying) active.pause() else active.play()
+                }
+            }
         }
         shuffle.setOnClickListener {
-            controller?.let {
-                it.shuffleModeEnabled = !it.shuffleModeEnabled
+            controller?.let { active -> authorizeMediaAction("configure") {
+                active.shuffleModeEnabled = !active.shuffleModeEnabled
                 Toast.makeText(
                     this,
-                    if (it.shuffleModeEnabled) R.string.media_shuffle_on
+                    if (active.shuffleModeEnabled) R.string.media_shuffle_on
                     else R.string.media_shuffle_off,
                     Toast.LENGTH_SHORT
                 ).show()
-            }
+            } }
         }
         repeat.setOnClickListener {
-            controller?.let {
-                it.repeatMode = when (it.repeatMode) {
+            controller?.let { active -> authorizeMediaAction("configure") {
+                active.repeatMode = when (active.repeatMode) {
                     Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ONE
                     Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ALL
                     else -> Player.REPEAT_MODE_OFF
                 }
-                val message = when (it.repeatMode) {
+                val message = when (active.repeatMode) {
                     Player.REPEAT_MODE_ONE -> R.string.media_repeat_one
                     Player.REPEAT_MODE_ALL -> R.string.media_repeat_all
                     else -> R.string.media_repeat_off
                 }
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-            }
+            } }
         }
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = Unit
@@ -315,9 +318,9 @@ class PiperMediaActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
                 val activeController = controller
                 if (activeController != null && activeController.duration > 0) {
-                    activeController.seekTo(
-                        activeController.duration * (seekBar?.progress ?: 0) / 1000L
-                    )
+                    authorizeMediaAction("seek") {
+                        activeController.seekTo(activeController.duration * (seekBar?.progress ?: 0) / 1000L)
+                    }
                 }
                 userSeeking = false
             }
@@ -888,14 +891,26 @@ class PiperMediaActivity : AppCompatActivity() {
 
     private fun playAssets(assets: List<PiperMediaAsset>, index: Int) {
         if (assets.isEmpty()) return
-        val activeController = controller ?: return
-        activeController.setMediaItems(
-            assets.map(PiperMediaAsset::toMediaItem),
-            index.coerceIn(0, assets.lastIndex),
-            0L
-        )
-        activeController.prepare()
-        activeController.play()
+        authorizeMediaAction("play") {
+            val activeController = controller ?: return@authorizeMediaAction
+            activeController.setMediaItems(
+                assets.map(PiperMediaAsset::toMediaItem),
+                index.coerceIn(0, assets.lastIndex),
+                0L
+            )
+            activeController.prepare()
+            activeController.play()
+        }
+    }
+
+    private fun authorizeMediaAction(operation: String, action: () -> Unit) {
+        PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.MEDIA, operation) { missing ->
+            if (missing != null) {
+                Toast.makeText(this, "$missing chưa sẵn sàng; thao tác media đã bị chặn.", Toast.LENGTH_LONG).show()
+            } else if (!isFinishing && !isDestroyed) {
+                action()
+            }
+        }
     }
 
     private fun updateNowPlaying(mediaItem: MediaItem?) {

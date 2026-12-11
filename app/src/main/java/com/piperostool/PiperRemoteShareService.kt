@@ -111,9 +111,16 @@ class PiperRemoteShareService : Service() {
             resolveRequest(intent.getStringExtra(EXTRA_REQUEST_ID), false)
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_APPROVE) {
+            PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.VIEW_REMOTE, "control") { missing ->
+                if (missing == null) resolveRequest(intent.getStringExtra(EXTRA_REQUEST_ID), true)
+                else publishState(null, "$missing không sẵn sàng; không thể chấp nhận thao tác điều khiển.")
+            }
+            return START_NOT_STICKY
+        }
         if (!coresVerifiedForStart) {
             startForegroundNow()
-            PiperCoreGate.check(this) { missing ->
+            PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.VIEW_REMOTE, "start") { missing ->
                 if (missing != null) {
                     publishState(null, "$missing không sẵn sàng; không thể chia sẻ màn hình.")
                     stopSelfResult(startId)
@@ -122,10 +129,6 @@ class PiperRemoteShareService : Service() {
                     onStartCommand(intent, flags, startId)
                 }
             }
-            return START_NOT_STICKY
-        }
-        if (intent?.action == ACTION_APPROVE) {
-            resolveRequest(intent.getStringExtra(EXTRA_REQUEST_ID), true)
             return START_NOT_STICKY
         }
         if (running.get()) return START_NOT_STICKY

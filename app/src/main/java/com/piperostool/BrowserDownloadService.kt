@@ -113,14 +113,19 @@ class BrowserDownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_CANCEL -> {
-                cancelTrackedDownloads()
-                return START_NOT_STICKY
+        val request = intent ?: return START_NOT_STICKY
+        val operation = when (request.action) {
+            ACTION_CANCEL -> "cancel"
+            ACTION_DOWNLOAD -> "download"
+            else -> return START_NOT_STICKY
+        }
+        PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.BROWSER, operation) { missing ->
+            if (missing != null) {
+                if (trackedDownloads.isEmpty() && pendingMetadataRequests == 0) stopSelfResult(startId)
+            } else when (request.action) {
+                ACTION_CANCEL -> cancelTrackedDownloads()
+                ACTION_DOWNLOAD -> enqueueDownload(request)
             }
-
-            ACTION_DOWNLOAD -> enqueueDownload(intent)
-            else -> if (trackedDownloads.isEmpty() && pendingMetadataRequests == 0) stopSelf(startId)
         }
         return START_NOT_STICKY
     }

@@ -17,8 +17,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Client SDK for the separately installed PiperOS Services companion. */
 object PiperServicesSdk {
-    const val SDK_VERSION = "1.0.3"
-    const val SERVICE_API_VERSION = 2
+    const val SDK_VERSION = "1.0.4"
+    const val SERVICE_API_VERSION = 3
     const val SERVICES_PACKAGE = "com.piperostool.services"
     const val SDK_RUNTIME_PACKAGE = "com.piperostool.sdk"
     const val ACTION_BIND = "com.piper.os.services.action.BIND"
@@ -28,9 +28,17 @@ object PiperServicesSdk {
     const val OP_HOST_HEALTH = "host_health"
     const val OP_PHONE_ASSISTANT_STATUS = "phone_assistant_status"
     const val OP_PHONE_ASSISTANT_REFRESH = "phone_assistant_refresh"
+    const val OP_PHONE_ASSISTANT_CAPTURE_NOTIFICATION = "phone_assistant_capture_notification"
+    const val OP_PHONE_ASSISTANT_REMOVE_NOTIFICATION = "phone_assistant_remove_notification"
     const val OP_UPDATE_ENQUEUE = "update_enqueue"
     const val OP_UPDATE_CANCEL = "update_cancel"
-    private const val OP_FEATURE_INVOKE = "__feature_invoke"
+    const val OP_FEATURE_INVOKE = "__feature_invoke"
+    const val KEY_FEATURE = "_feature"
+    const val KEY_ACTION = "_action"
+    const val KEY_ARGUMENTS = "_arguments"
+    const val KEY_OPERATION = "_operation"
+    const val KEY_REQUEST_ID = "_core_request_id"
+    const val KEY_AUTHORIZED = "_core_authorized"
 
     enum class Feature(val key: String) {
         AUTHENTICATION("authentication"), BROWSER("browser"), QR("qr"), MEDIA("media"),
@@ -82,16 +90,9 @@ object PiperServicesSdk {
                         } else {
                             val remote = IPiperServices.Stub.asInterface(binder)
                                 ?: throw RemoteException("PiperOS Services returned an invalid Binder")
-                            val result = when (operation) {
-                                OP_PHONE_ASSISTANT_STATUS -> invokeRootFeature(remote, Feature.PHONE_ASSISTANT, "status", payload)
-                                OP_PHONE_ASSISTANT_REFRESH -> invokeRootFeature(remote, Feature.PHONE_ASSISTANT, "refresh", payload)
-                                OP_FEATURE_INVOKE -> {
-                                    val feature = Feature.values().firstOrNull { it.key == payload.getString(KEY_FEATURE) }
-                                        ?: throw IllegalArgumentException("Unknown PiperOS feature")
-                                    invokeRootFeature(remote, feature, payload.getString(KEY_ACTION).orEmpty(), payload.getBundle(KEY_ARGUMENTS) ?: Bundle())
-                                }
-                                else -> remote.request(operation, Bundle(payload))
-                            }
+                            // All feature traffic goes through the signed Services broker.
+                            // Do not call the Tool root Binder directly from this client SDK.
+                            val result = remote.request(operation, Bundle(payload))
                             Response(
                                 ok = result.getBoolean("ok"),
                                 values = result,
@@ -160,25 +161,16 @@ object PiperServicesSdk {
         request(context, OP_FEATURE_INVOKE, payload, callback)
     }
 
-    private fun invokeRootFeature(remote: IPiperServices, feature: Feature, action: String, arguments: Bundle): Bundle {
-        val root = remote.getPiperOSTool() ?: throw RemoteException("PiperOS Tool feature Binder is unavailable")
-        val apiVersion = root.apiVersion
-        if (apiVersion < PIPEROS_TOOL_API_VERSION) {
-            throw RemoteException("PiperOS Tool AIDL API $PIPEROS_TOOL_API_VERSION or newer is required")
-        }
-        val invoke: (String, Bundle) -> Bundle = when (feature) {
-            Feature.AUTHENTICATION -> { a, b -> root.authentication.invoke(a, b) }
-            Feature.BROWSER -> { a, b -> root.browser.invoke(a, b) }
-            Feature.QR -> { a, b -> root.qr.invoke(a, b) }
-            Feature.MEDIA -> { a, b -> root.media.invoke(a, b) }
-            Feature.TWO_FACTOR -> { a, b -> root.twoFactor.invoke(a, b) }
-            Feature.FAKE_MAP_GPS -> { a, b -> root.fakeMapGps.invoke(a, b) }
-            Feature.VIEW_REMOTE -> { a, b -> root.viewRemote.invoke(a, b) }
-            Feature.ADB -> { a, b -> root.adb.invoke(a, b) }
-            Feature.FILES -> { a, b -> root.files.invoke(a, b) }
-            Feature.PHONE_ASSISTANT -> { a, b -> root.phoneAssistant.invoke(a, b) }
-        }
-        return invoke(action, Bundle(arguments))
+    /** Ask the independently signed Services and SDK runtimes to authorize one concrete feature operation. */
+    fun authorizeFeature(
+        context: Context,
+        feature: Feature,
+        operation: String,
+        arguments: Bundle = Bundle(),
+        callback: (Response) -> Unit
+    ) {
+        val payload = Bundle(arguments).apply { putString(KEY_OPERATION, operation) }
+        invokeFeature(context, feature, "authorize", payload, callback)
     }
 
     /** Synchronous health probe. Call from a worker thread. */
@@ -192,12 +184,12 @@ object PiperServicesSdk {
             } else {
                 val api = response.values.getInt("service_api_version", 0)
                 val serviceVersion = response.values.getString("service_version")
-                val compatible = api == SERVICE_API_VERSION && isVersionAtLeast(serviceVersion, "1.0.3")
+                val compatible = api == SERVICE_API_VERSION && isVersionAtLeast(serviceVersion, "1.0.4")
                 Health(
                     available = compatible,
                     apiVersion = api,
                     serviceVersion = serviceVersion,
-                    error = if (compatible) null else "PiperOS Services 1.0.3 or newer is required",
+                    error = if (compatible) null else "PiperOS Services 1.0.4 or newer is required",
                     latencyMs = android.os.SystemClock.elapsedRealtime() - startedAt
                 )
             }
@@ -240,7 +232,7 @@ object PiperServicesSdk {
                         val version = response.getString("sdk_version")
                         val available = response.getBoolean("ok") && api == SDK_API_VERSION && isVersionAtLeast(version, SDK_VERSION)
                         SdkHealth(available, version, api,
-                            if (available) null else response.getString("error") ?: "PiperOS SDK 1.0.3 or newer is required")
+                            if (available) null else response.getString("error") ?: "PiperOS SDK 1.0.4 or newer is required")
                     }.getOrElse { SdkHealth(false, error = it.message ?: "PiperOS SDK runtime check failed") }
                     finish(check)
                 }
@@ -327,11 +319,8 @@ object PiperServicesSdk {
         return runCatching { context.packageManager.hasSigningCertificate(SDK_RUNTIME_PACKAGE, digest, PackageManager.CERT_INPUT_SHA256) }.getOrDefault(false)
     }
 
-    private const val SDK_API_VERSION = 1
+    private const val SDK_API_VERSION = 2
     private const val PIPEROS_TOOL_API_VERSION = 2
-    private const val KEY_FEATURE = "_feature"
-    private const val KEY_ACTION = "_action"
-    private const val KEY_ARGUMENTS = "_arguments"
     private const val SERVICES_SERVICE_CLASS = "com.piperostool.services.PiperOSServicesService"
     private const val SDK_RUNTIME_SERVICE_CLASS = "com.piperostool.sdkdemo.PiperSdkRuntimeService"
     private const val BIND_RETRY_DELAY_MS = 250L

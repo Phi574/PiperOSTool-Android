@@ -622,7 +622,7 @@ class BetaTwoFactorActivity : AppCompatActivity() {
             "Xuất bản sao 2FA",
             "Tệp xuất chứa khóa bí mật có thể tạo mã đăng nhập. Chỉ lưu hoặc chia sẻ tệp với người bạn tin cậy.",
             "Tiếp tục"
-        ) { exportLauncher.launch("piperos-2fa.json") }
+        ) { authorizeTwoFactor("backup") { exportLauncher.launch("piperos-2fa.json") } }
     }
 
     private fun exportJson(): JSONObject = JSONObject().put("format", "piperos-2fa").put("version", 1).put(
@@ -663,6 +663,10 @@ class BetaTwoFactorActivity : AppCompatActivity() {
     }
 
     private fun importTokens(imported: List<Token>) {
+        authorizeTwoFactor("add") { importTokensAuthorized(imported) }
+    }
+
+    private fun importTokensAuthorized(imported: List<Token>) {
         val uid = auth.currentUser?.uid ?: run { fail("Hãy đăng nhập PiperOS trước."); return }
         loading = true
         addBubble.isEnabled = false
@@ -807,6 +811,11 @@ class BetaTwoFactorActivity : AppCompatActivity() {
     }
 
     private fun saveToken(token: Token) {
+        val operation = if (tokens.any { it.id == token.id }) "edit" else "add"
+        authorizeTwoFactor(operation) { saveTokenAuthorized(token) }
+    }
+
+    private fun saveTokenAuthorized(token: Token) {
         val uid = auth.currentUser?.uid ?: run { fail("Hãy đăng nhập PiperOS trước."); return }
         loading = true
         addBubble.isEnabled = false
@@ -838,14 +847,16 @@ class BetaTwoFactorActivity : AppCompatActivity() {
     private fun deleteToken(token: Token) {
         val uid = auth.currentUser?.uid ?: return
         PiperDialog.showConfirm(this, "Xóa tài khoản 2FA", "Xóa ${token.label} khỏi tài khoản PiperOS?", "Xóa", destructive = true) {
-            firestore.collection("users").document(uid).collection("totpAccounts").document(token.id).delete()
-                .addOnSuccessListener {
-                    tokens.removeAll { it.id == token.id }
-                    persistTokenCacheAsync()
-                    renderTokens()
-                    status.text = "Đã xóa ${token.label} và cập nhật bản sao trên thiết bị."
-                }
-                .addOnFailureListener { fail("Không xóa được: ${it.localizedMessage}") }
+            authorizeTwoFactor("delete") {
+                firestore.collection("users").document(uid).collection("totpAccounts").document(token.id).delete()
+                    .addOnSuccessListener {
+                        tokens.removeAll { it.id == token.id }
+                        persistTokenCacheAsync()
+                        renderTokens()
+                        status.text = "Đã xóa ${token.label} và cập nhật bản sao trên thiết bị."
+                    }
+                    .addOnFailureListener { fail("Không xóa được: ${it.localizedMessage}") }
+            }
         }
     }
 
@@ -1009,6 +1020,10 @@ class BetaTwoFactorActivity : AppCompatActivity() {
     }.getOrDefault("------")
 
     private fun generateHotpNext(token: Token, button: MaterialButton) {
+        authorizeTwoFactor("verify") { generateHotpNextAuthorized(token, button) }
+    }
+
+    private fun generateHotpNextAuthorized(token: Token, button: MaterialButton) {
         val uid = auth.currentUser?.uid ?: return
         button.isEnabled = false
         val reference = firestore.collection("users").document(uid).collection("totpAccounts").document(token.id)
@@ -1034,13 +1049,26 @@ class BetaTwoFactorActivity : AppCompatActivity() {
     }
 
     private fun copyCode(id: String) {
-        val code = codeViews[id]?.text?.toString() ?: return
-        if (code == "------") {
-            Toast.makeText(this, "Bấm tạo mã HOTP trước", Toast.LENGTH_SHORT).show()
-            return
+        authorizeTwoFactor("read") {
+            val code = codeViews[id]?.text?.toString() ?: return@authorizeTwoFactor
+            if (code == "------") {
+                Toast.makeText(this, "Bấm tạo mã HOTP trước", Toast.LENGTH_SHORT).show()
+                return@authorizeTwoFactor
+            }
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("2FA", code))
+            Toast.makeText(this, "Đã sao chép mã", Toast.LENGTH_SHORT).show()
         }
-        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("2FA", code))
-        Toast.makeText(this, "Đã sao chép mã", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun authorizeTwoFactor(operation: String, action: () -> Unit) {
+        PiperCoreGate.check(
+            this,
+            com.piperos.services.sdk.PiperServicesSdk.Feature.TWO_FACTOR,
+            operation
+        ) { missing ->
+            if (missing != null) fail("$missing chưa sẵn sàng; thao tác 2FA đã bị chặn.")
+            else if (!isFinishing && !isDestroyed) action()
+        }
     }
 
     private fun fail(message: String) { status.text = message; Toast.makeText(this, message, Toast.LENGTH_LONG).show() }

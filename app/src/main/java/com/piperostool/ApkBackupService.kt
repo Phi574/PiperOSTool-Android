@@ -43,24 +43,35 @@ class ApkBackupService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
-            cancelled.set(true)
-            backupJob?.cancel()
+            PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.FILES, "cancel") { missing ->
+                if (missing == null) {
+                    cancelled.set(true)
+                    backupJob?.cancel()
+                }
+            }
             return START_NOT_STICKY
         }
         if (intent?.action != ACTION_START || backupJob?.isActive == true) return START_NOT_STICKY
-        val workspace = intent.getStringExtra(EXTRA_WORKSPACE_ROOT)?.let(ApkWorkspace::restore)
-        val destination = intent.getStringExtra(EXTRA_DESTINATION_URI)?.let(android.net.Uri::parse)
+        val request = intent
+        val workspace = request.getStringExtra(EXTRA_WORKSPACE_ROOT)?.let(ApkWorkspace::restore)
+        val destination = request.getStringExtra(EXTRA_DESTINATION_URI)?.let(android.net.Uri::parse)
             ?.let { DocumentFile.fromTreeUri(this, it) }
-        val paths = intent.getStringArrayListExtra(EXTRA_PATHS).orEmpty()
+        val paths = request.getStringArrayListExtra(EXTRA_PATHS).orEmpty()
         if (workspace == null || destination == null || paths.isEmpty()) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        cancelled.set(false)
-        startAsForeground(buildProgressNotification(null))
-        acquireWakeLock()
-        backupJob = scope.launch {
+        PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.FILES, "backup") { missing ->
+            if (missing != null) {
+                showResultNotification("Backup APK bị chặn", "$missing không sẵn sàng.", true)
+                stopSelfResult(startId)
+                return@check
+            }
+            cancelled.set(false)
+            startAsForeground(buildProgressNotification(null))
+            acquireWakeLock()
+            backupJob = scope.launch {
             try {
                 val result = ApkBackupEngine(this@ApkBackupService, workspace, destination).export(
                     paths,
@@ -85,6 +96,7 @@ class ApkBackupService : Service() {
                 releaseWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
+            }
             }
         }
         return START_NOT_STICKY

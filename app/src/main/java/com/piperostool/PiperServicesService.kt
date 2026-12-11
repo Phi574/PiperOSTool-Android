@@ -26,9 +26,21 @@ class PiperServicesService : Service() {
     private val endpoint = object : IPiperServices.Stub() {
         override fun request(operation: String?, payload: Bundle?): Bundle {
             if (!isTrustedServicesCaller()) return failure("Untrusted PiperOS Services caller")
+            val requestedOperation = operation.orEmpty()
+            if (requestedOperation != PiperServicesSdk.OP_HOST_HEALTH) {
+                val sdk = PiperServicesSdk.checkSdkNow(applicationContext, 3_500L)
+                if (!sdk.available) return failure(sdk.error ?: "PiperOS SDK is unavailable for this host operation")
+            }
+            if (requestedOperation == PiperServicesSdk.OP_UPDATE_ENQUEUE && !hasServicesAuthorization(payload, "download")) {
+                return failure("Update download was not authorized by PiperOS SDK")
+            }
+            if (requestedOperation == PiperServicesSdk.OP_UPDATE_CANCEL && !hasServicesAuthorization(payload, "cancel")) {
+                return failure("Update cancellation was not authorized by PiperOS SDK")
+            }
             return runCatching {
-                execute(operation.orEmpty(), payload ?: Bundle())
-                    .apply { putBoolean("ok", true) }
+                execute(requestedOperation, payload ?: Bundle()).apply {
+                    if (!containsKey("ok")) putBoolean("ok", true)
+                }
             }.getOrElse { failure(it.message ?: "PiperOS host operation failed") }
         }
 
@@ -95,19 +107,39 @@ class PiperServicesService : Service() {
 
     private fun dispatchFeature(feature: String, action: String, arguments: Bundle): Bundle {
         if (!isTrustedFeatureCaller()) return failure("Untrusted PiperOS Tool API caller")
+        val sdk = PiperServicesSdk.checkSdkNow(applicationContext, 3_500L)
+        if (!sdk.available) return failure(sdk.error ?: "PiperOS SDK is unavailable for this operation")
+        val operation = arguments.getString(PiperServicesSdk.KEY_OPERATION).orEmpty()
+        val requestId = arguments.getString(PiperServicesSdk.KEY_REQUEST_ID).orEmpty()
+        val validRequestId = runCatching { java.util.UUID.fromString(requestId).toString() == requestId }.getOrDefault(false)
+        if (!arguments.getBoolean(PiperServicesSdk.KEY_AUTHORIZED) || !validRequestId || operation.isBlank()) {
+            return failure("Feature request was not authorized by PiperOS SDK")
+        }
+        if (action != "authorize" && action != operation) {
+            return failure("Authorized operation does not match the requested action")
+        }
         if (action == "health") return Bundle().apply {
             putBoolean("ok", true)
             putString("feature", feature)
             putBoolean("implemented", feature == "phone_assistant")
             putString("state", if (feature == "phone_assistant") "ready" else "contract_only")
         }
+        if (action == "authorize") return Bundle().apply {
+            putBoolean("ok", true)
+            putBoolean("authorized", true)
+            putString("feature", feature)
+            putString("operation", operation)
+            putString(PiperServicesSdk.KEY_REQUEST_ID, requestId)
+        }
         if (feature == "phone_assistant") {
             val operation = when (action) {
                 "status" -> PiperServicesSdk.OP_PHONE_ASSISTANT_STATUS
                 "refresh" -> PiperServicesSdk.OP_PHONE_ASSISTANT_REFRESH
+                "capture_notification" -> PiperServicesSdk.OP_PHONE_ASSISTANT_CAPTURE_NOTIFICATION
+                "remove_notification" -> PiperServicesSdk.OP_PHONE_ASSISTANT_REMOVE_NOTIFICATION
                 else -> return failure("Unsupported phone_assistant action")
             }
-            return runCatching { execute(operation, arguments).apply { putBoolean("ok", true) } }
+            return runCatching { execute(operation, arguments).apply { if (!containsKey("ok")) putBoolean("ok", true) } }
                 .getOrElse { failure(it.message ?: "Phone Assistant IPC failed") }
         }
         return failure("No implementation is registered for $feature.$action")
@@ -116,7 +148,6 @@ class PiperServicesService : Service() {
     private fun isTrustedFeatureCaller(): Boolean {
         val packages = packageManager.getPackagesForUid(Binder.getCallingUid()).orEmpty()
         return packages.any { caller ->
-            if (caller == packageName) return@any true
             if (caller != SERVICES_PACKAGE) return@any false
             val digest = runCatching { SERVICES_ROOT_CERT_SHA256.chunked(2).map { it.toInt(16).toByte() }.toByteArray() }.getOrNull()
                 ?: return@any false
@@ -136,6 +167,14 @@ class PiperServicesService : Service() {
         return runCatching {
             packageManager.hasSigningCertificate(SERVICES_PACKAGE, digest, PackageManager.CERT_INPUT_SHA256)
         }.getOrDefault(false)
+    }
+
+    private fun hasServicesAuthorization(payload: Bundle?, operation: String): Boolean {
+        val request = payload ?: return false
+        val requestId = request.getString(PiperServicesSdk.KEY_REQUEST_ID).orEmpty()
+        val validRequestId = runCatching { java.util.UUID.fromString(requestId).toString() == requestId }.getOrDefault(false)
+        return request.getBoolean(PiperServicesSdk.KEY_AUTHORIZED) &&
+            request.getString(PiperServicesSdk.KEY_OPERATION) == operation && validRequestId
     }
 
     private fun execute(operation: String, payload: Bundle): Bundle = when (operation) {
@@ -164,6 +203,28 @@ class PiperServicesService : Service() {
         PiperServicesSdk.OP_PHONE_ASSISTANT_REFRESH -> Bundle().apply {
             PhoneAssistantReminderScheduler.reconcileFromServices(applicationContext)
             putBoolean("enabled", PhoneAssistantStore.enabled(applicationContext))
+        }
+        PiperServicesSdk.OP_PHONE_ASSISTANT_CAPTURE_NOTIFICATION -> Bundle().apply {
+            val key = payload.getString("notification_key").orEmpty().take(256)
+            val packageName = payload.getString("package_name").orEmpty().take(255)
+            require(key.isNotBlank() && packageName.matches(Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))) {
+                "Invalid notification event"
+            }
+            PhoneAssistantStore.recordNotificationPayload(
+                applicationContext,
+                key,
+                packageName,
+                payload.getString("title").orEmpty().take(512),
+                payload.getString("text").orEmpty().take(1_024),
+                payload.getString("category").orEmpty().take(64),
+                payload.getLong("posted_at", System.currentTimeMillis())
+            )
+            putBoolean("recorded", true)
+        }
+        PiperServicesSdk.OP_PHONE_ASSISTANT_REMOVE_NOTIFICATION -> Bundle().apply {
+            val key = payload.getString("notification_key").orEmpty().take(256)
+            if (key.isNotBlank()) PhoneAssistantStore.removeNotification(applicationContext, key)
+            putBoolean("removed", key.isNotBlank())
         }
         PiperServicesSdk.OP_UPDATE_ENQUEUE -> Bundle().apply {
             AppUpdateDownload.enqueueFromServices(applicationContext, payload.toAppRelease())
@@ -204,7 +265,7 @@ class PiperServicesService : Service() {
     }
 
     companion object {
-        const val SERVICE_VERSION = "1.0.3"
+        const val SERVICE_VERSION = "1.0.4"
         const val ACTION_BIND_HOST = "com.piper.os.tool.action.BIND_PIPEROS_HOST"
         const val PIPEROS_TOOL_API_VERSION = 2
         const val SERVICES_PACKAGE = "com.piperostool.services"

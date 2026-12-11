@@ -122,6 +122,7 @@ class AccountAccessDialog private constructor(
                         return@primaryButton
                     }
                     setBusy(true)
+                    authorizeAuthentication("sign_in") {
                     auth.signInWithEmailAndPassword(emailValue, secret).addOnCompleteListener(activity) { task ->
                         if (!task.isSuccessful) {
                             setBusy(false)
@@ -151,6 +152,7 @@ class AccountAccessDialog private constructor(
                             return@addOnCompleteListener
                         }
                         completeSignIn(user, isNewUser = false)
+                    }
                     }
                 }, withTopMargin(null, 8))
                 body.addView(link(R.string.auth_create_prompt) { emailValue = email.text.toString().trim(); render(Screen.REGISTER) }, withTopMargin(null, 5))
@@ -191,6 +193,7 @@ class AccountAccessDialog private constructor(
                         return@primaryButton
                     }
                     setBusy(true)
+                    authorizeAuthentication("sign_up") {
                     auth.createUserWithEmailAndPassword(emailValue, secret).addOnCompleteListener(activity) { task ->
                         if (!task.isSuccessful) {
                             setBusy(false)
@@ -215,6 +218,7 @@ class AccountAccessDialog private constructor(
                             }
                         }
                     }
+                    }
                 })
                 body.addView(link(R.string.auth_back_login) { render(Screen.LOGIN) }, withTopMargin(null, 5))
             }
@@ -231,10 +235,12 @@ class AccountAccessDialog private constructor(
                         return@primaryButton
                     }
                     setBusy(true)
+                    authorizeAuthentication("password_reset") {
                     auth.sendPasswordResetEmail(emailValue).addOnCompleteListener(activity) { task ->
                         setBusy(false)
                         if (task.isSuccessful) message(activity.getString(R.string.auth_reset_generic_success), isError = false)
                         else message(AuthProviderMessages.text(activity, task.exception), isError = true)
+                    }
                     }
                 }, withTopMargin(null, 12))
                 body.addView(link(R.string.auth_return_login) { render(Screen.LOGIN) }, withTopMargin(null, 5))
@@ -352,6 +358,21 @@ class AccountAccessDialog private constructor(
         dialog.setCanceledOnTouchOutside(!value)
         body.isEnabled = !value
         for (i in 0 until body.childCount) body.getChildAt(i).isEnabled = !value
+    }
+
+    private fun authorizeAuthentication(operation: String, action: () -> Unit) {
+        PiperCoreGate.check(
+            activity,
+            com.piperos.services.sdk.PiperServicesSdk.Feature.AUTHENTICATION,
+            operation
+        ) { missing ->
+            if (missing != null) {
+                setBusy(false)
+                message("$missing chưa sẵn sàng; thao tác tài khoản đã bị chặn.", isError = true)
+            } else if (!activity.isFinishing && !activity.isDestroyed) {
+                action()
+            }
+        }
     }
 
     private fun message(text: String, isError: Boolean) {

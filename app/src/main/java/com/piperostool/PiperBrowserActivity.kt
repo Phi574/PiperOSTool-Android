@@ -136,6 +136,7 @@ class PiperBrowserActivity : AppCompatActivity() {
     private lateinit var privateBadge: TextView
 
     private val tabs = mutableListOf<BrowserTab>()
+    private val navigationAuthGeneration = mutableMapOf<Long, Long>()
     private var activeTabId = -1L
     private var browserCloudRegistration: ListenerRegistration? = null
     private var pendingDownload: PendingDownload? = null
@@ -246,12 +247,14 @@ class PiperBrowserActivity : AppCompatActivity() {
         applyResponsiveLayout(resources.configuration)
         setupActions()
         setupBackHandling()
-        restoreSession()
-        browserCloudRegistration = BrowserCloudSync.attach(this, sessionStore) { restoreSyncedRegularTabs() }
-        NetworkAccess.observe(this, this) { online ->
-            if (!online) {
-                tabs.forEach { it.webView.stopLoading() }
-                NetworkAccess.showOffline(browserRoot)
+        PiperCoreGate.guard(this, "PiperOS Browser") {
+            restoreSession()
+            browserCloudRegistration = BrowserCloudSync.attach(this, sessionStore) { restoreSyncedRegularTabs() }
+            NetworkAccess.observe(this, this) { online ->
+                if (!online) {
+                    tabs.forEach { it.webView.stopLoading() }
+                    NetworkAccess.showOffline(browserRoot)
+                }
             }
         }
     }
@@ -465,7 +468,7 @@ class PiperBrowserActivity : AppCompatActivity() {
         webView.visibility = View.GONE
 
         if (url != BrowserSessionStore.HOME_URL && URLUtil.isNetworkUrl(url)) {
-            webView.loadUrl(url)
+            authorizeBrowserNavigation(webView, url)
         }
         if (switchToTab) switchToTab(id)
         updateTabCount()
@@ -598,7 +601,8 @@ class PiperBrowserActivity : AppCompatActivity() {
                         NetworkAccess.showOffline(browserRoot)
                         return true
                     }
-                    return false
+                    authorizeBrowserNavigation(view, uri.toString())
+                    return true
                 }
                 return openExternalUri(uri)
             }
@@ -882,10 +886,39 @@ class PiperBrowserActivity : AppCompatActivity() {
             return
         }
         val tab = activeTab() ?: addTab(BrowserSessionStore.HOME_URL, true)
-        tab.url = url
-        startPage.visibility = View.GONE
-        tab.webView.visibility = View.VISIBLE
-        tab.webView.loadUrl(url)
+        authorizeBrowserNavigation(tab.webView, url) {
+            tab.url = url
+            startPage.visibility = View.GONE
+            tab.webView.visibility = View.VISIBLE
+        }
+    }
+
+    /** Each top-level page load passes through Services and receives a fresh SDK authorization. */
+    private fun authorizeBrowserNavigation(webView: WebView, url: String, beforeLoad: () -> Unit = {}) {
+        val tabId = webView.tag as? Long ?: return
+        val generation = (navigationAuthGeneration[tabId] ?: 0L) + 1L
+        navigationAuthGeneration[tabId] = generation
+        PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.BROWSER, "navigate") { missing ->
+            if (isFinishing || isDestroyed || navigationAuthGeneration[tabId] != generation) return@check
+            if (tabs.none { it.id == tabId && it.webView === webView }) return@check
+            if (missing != null) {
+                Toast.makeText(this, "$missing chưa sẵn sàng; không thể mở trang.", Toast.LENGTH_LONG).show()
+                return@check
+            }
+            beforeLoad()
+            webView.loadUrl(url)
+        }
+    }
+
+    private fun authorizeBrowserOperation(action: () -> Unit) {
+        PiperCoreGate.check(this, com.piperos.services.sdk.PiperServicesSdk.Feature.BROWSER, "navigate") { missing ->
+            if (isFinishing || isDestroyed) return@check
+            if (missing != null) {
+                Toast.makeText(this, "$missing chưa sẵn sàng; không thể điều hướng.", Toast.LENGTH_LONG).show()
+            } else {
+                action()
+            }
+        }
     }
 
     private fun showHome() {
@@ -906,18 +939,26 @@ class PiperBrowserActivity : AppCompatActivity() {
         when {
             tab == null -> finish()
             tab.url == BrowserSessionStore.HOME_URL && tab.webView.canGoBack() -> {
-                startPage.visibility = View.GONE
-                tab.webView.visibility = View.VISIBLE
-                tab.webView.goBack()
+                authorizeBrowserOperation {
+                    if (tabs.any { it.id == tab.id }) {
+                        startPage.visibility = View.GONE
+                        tab.webView.visibility = View.VISIBLE
+                        tab.webView.goBack()
+                    }
+                }
             }
             tab.url != BrowserSessionStore.HOME_URL && tab.webView.canGoBack() -> {
-                tab.webView.goBack()
+                authorizeBrowserOperation {
+                    if (tabs.any { it.id == tab.id }) tab.webView.goBack()
+                }
             }
             tab.historyIndex > 0 -> {
-                tab.historyIndex--
-                tab.url = tab.history[tab.historyIndex]
-                tab.webView.loadUrl(tab.url)
-                saveSession()
+                val previous = tab.history[tab.historyIndex - 1]
+                authorizeBrowserNavigation(tab.webView, previous) {
+                    tab.historyIndex--
+                    tab.url = previous
+                    saveSession()
+                }
             }
             tab.url != BrowserSessionStore.HOME_URL -> {
                 tab.url = BrowserSessionStore.HOME_URL

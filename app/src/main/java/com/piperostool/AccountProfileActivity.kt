@@ -57,7 +57,14 @@ class AccountProfileActivity : AppCompatActivity() {
         save.setOnClickListener { saveProfileOnce() }
         request.setOnClickListener { showChangeRequest() }
         PiperModernUi.watch(this)
-        loadProfile()
+        PiperCoreGate.check(
+            this,
+            com.piperos.services.sdk.PiperServicesSdk.Feature.AUTHENTICATION,
+            "status"
+        ) { missing ->
+            if (missing == null) loadProfile()
+            else status.text = "$missing chưa sẵn sàng; không thể tải hồ sơ tài khoản."
+        }
     }
 
     private fun profileDocument() = auth.currentUser?.uid?.let { uid ->
@@ -120,18 +127,34 @@ class AccountProfileActivity : AppCompatActivity() {
             "locked" to true,
             "createdAt" to System.currentTimeMillis()
         )
-        save.isEnabled = false
-        db.runTransaction { transaction ->
-            val ref = profileDocument() ?: throw IllegalStateException("No account")
-            if (transaction.get(ref).exists()) throw IllegalStateException("Profile already locked")
-            transaction.set(ref, data)
-        }.addOnSuccessListener {
-            locked = true
-            setLockedUi()
-            Toast.makeText(this, R.string.profile_saved, Toast.LENGTH_LONG).show()
-        }.addOnFailureListener {
-            save.isEnabled = true
-            Toast.makeText(this, getString(R.string.profile_save_failed, it.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
+        authorizeProfileUpdate {
+            save.isEnabled = false
+            db.runTransaction { transaction ->
+                val ref = profileDocument() ?: throw IllegalStateException("No account")
+                if (transaction.get(ref).exists()) throw IllegalStateException("Profile already locked")
+                transaction.set(ref, data)
+            }.addOnSuccessListener {
+                locked = true
+                setLockedUi()
+                Toast.makeText(this, R.string.profile_saved, Toast.LENGTH_LONG).show()
+            }.addOnFailureListener {
+                save.isEnabled = true
+                Toast.makeText(this, getString(R.string.profile_save_failed, it.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun authorizeProfileUpdate(action: () -> Unit) {
+        PiperCoreGate.check(
+            this,
+            com.piperos.services.sdk.PiperServicesSdk.Feature.AUTHENTICATION,
+            "update_profile"
+        ) { missing ->
+            if (missing != null) {
+                Toast.makeText(this, "$missing chưa sẵn sàng; thao tác hồ sơ đã bị chặn.", Toast.LENGTH_LONG).show()
+            } else if (!isFinishing && !isDestroyed) {
+                action()
+            }
         }
     }
 
@@ -161,7 +184,7 @@ class AccountProfileActivity : AppCompatActivity() {
                     Toast.makeText(this, R.string.profile_reason_required, Toast.LENGTH_LONG).show()
                     false
                 } else {
-                    submitChangeRequest(reason)
+                    authorizeProfileUpdate { submitChangeRequest(reason) }
                     true
                 }
             }

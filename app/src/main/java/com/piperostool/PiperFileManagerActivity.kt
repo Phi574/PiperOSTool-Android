@@ -107,8 +107,10 @@ class PiperFileManagerActivity : AppCompatActivity() {
         applyInsets()
         configureActions()
         configureBackNavigation()
-        ensureStorageAccess()
-        render()
+        PiperCoreGate.guard(this, "PiperOS Files") {
+            ensureStorageAccess()
+            render()
+        }
     }
 
     override fun onResume() {

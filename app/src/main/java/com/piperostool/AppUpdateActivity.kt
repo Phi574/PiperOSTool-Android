@@ -367,12 +367,8 @@ class AppUpdateActivity : AppCompatActivity() {
                 cancel.visibility = View.GONE
                 val path = info.outputData.getString(AppUpdateDownload.KEY_APK_PATH)
                 val file = path?.let(::File)?.takeIf { it.isFile }
-                val installed = AppUpdateRepository.version(AppVersion.name(this))
-                val completed = tag?.let(AppUpdateRepository::version)
                 val allowsSameVersion = info.outputData.getBoolean(AppUpdateDownload.KEY_ALLOW_SAME_VERSION, false)
-                if (file != null && installed != null && completed != null &&
-                    (completed > installed || (allowsSameVersion && completed == installed))
-                ) {
+                if (file != null && AppUpdateRepository.isDownloadedVersionInstallable(this, file, allowsSameVersion)) {
                     tag?.let { showDownloadedApk(file, it) }
                 }
             }
@@ -484,10 +480,13 @@ class AppUpdateActivity : AppCompatActivity() {
                 published.text = "GitHub Releases · ${found.tag} · ${found.published}"
                 val local = AppUpdateRepository.version(localName)
                 val remote = AppUpdateRepository.version(found.tag)
-                val newer = local != null && remote != null && remote > local
-                if (newer) {
+                val installCandidate = local != null && remote != null &&
+                    (remote > local || AppUpdateRepository.isStableChannelSwitch(found, localName, channel))
+                if (installCandidate) {
                     description.text = readableNotes(found.description)
-                    status.text = if (found.assetUrl == null) "Bước kế tiếp ${found.tag} chưa có APK để cài" else "Bước cập nhật kế tiếp: ${found.tag} · ${channelLabel(channel)}"
+                    status.text = if (found.assetUrl == null) "${found.tag} chưa có APK để cài" else if (AppUpdateRepository.isStableChannelSwitch(found, localName, channel)) {
+                        "Có thể chuyển từ ${AppUpdateRepository.channel(localName).let(::channelLabel)} sang kênh ổn định: ${found.tag}"
+                    } else "Bước cập nhật kế tiếp: ${found.tag} · ${channelLabel(channel)}"
                     if (found.assetUrl != null) showSavedDownload(found)
                     otherReleases.visibility = if (!mustInstallBaseline && AppUpdateRepository.laterReleases(foundReleases, localName, channel).size > 1) View.VISIBLE else View.GONE
                 } else {
@@ -499,7 +498,7 @@ class AppUpdateActivity : AppCompatActivity() {
                     action.visibility = View.GONE
                     reinstallCurrent.visibility = if (currentRelease != null) View.VISIBLE else View.GONE
                 }
-                if (newer) reinstallCurrent.visibility = if (currentRelease != null) View.VISIBLE else View.GONE
+                if (installCandidate) reinstallCurrent.visibility = if (currentRelease != null) View.VISIBLE else View.GONE
             } catch (error: Exception) {
                 headline.text = "Không kiểm tra được bản phát hành"
                 description.text = "Không thể lấy thông tin từ GitHub. Kiểm tra kết nối mạng rồi thử lại."
