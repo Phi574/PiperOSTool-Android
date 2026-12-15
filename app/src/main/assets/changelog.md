@@ -1,7 +1,10 @@
 # Changelog
 
+## 4.0.3.PRE — Bản vá code 128
+- Sửa kiểm tra chữ ký V4 và lịch sử signer trên thiết bị dùng chữ ký xoay vòng.
+
 ## 4.0.3.PRE — Turbo Sound
-- Nâng PiperOS Tool lên versionCode 127; SDK và Services lên 1.0.5.PRE, versionCode 105.
+- Nâng PiperOS Tool lên versionCode 128; SDK và Services lên 1.0.5.PRE, versionCode 105.
 - Thêm Turbo Sound trong Beta: preset, EQ 10 dải, bass boost và virtualizer.
 - Các lệnh Turbo Sound được SDK cấp quyền theo từng thao tác và Services thực thi bằng Android AudioEffect; giữ nguyên API cũ và không báo hỗ trợ giả khi ROM không cho phép global audio effects.
 

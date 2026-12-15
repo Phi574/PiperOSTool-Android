@@ -430,15 +430,15 @@ internal object AppUpdateRepository {
             throw IOException("Bản 4.x thiếu thông tin tải chữ ký APK V4")
         if (release.v4SignatureUrl != null && !v4SignatureFile.isFile)
             throw IOException("Thiếu tệp chữ ký V4 đi kèm APK")
-        val verifierBuilder = ApkVerifier.Builder(file)
+        // Verify the device's APK signature independently of the V4 sidecar.
+        // V4 is verified below across its supported platform range. Checking a
+        // rotated V4 sidecar against a single legacy API can reject a valid APK.
+        val verifier = ApkVerifier.Builder(file)
             .setMinCheckedPlatformVersion(platformApi)
             .setMaxCheckedPlatformVersion(platformApi)
-        if (v4SignatureFile.isFile) verifierBuilder.setV4SignatureFile(v4SignatureFile)
-        val verifier = verifierBuilder.build().verify()
+            .build().verify()
         if (!verifier.isVerified || verifier.signerCertificates.isEmpty())
-            throw IOException("APK bị sửa đổi hoặc chữ ký APK không hợp lệ")
-        if (v4SignatureFile.isFile && !verifier.isVerifiedUsingV4Scheme)
-            throw IOException("Tệp chữ ký V4 không hợp lệ hoặc không khớp signer V2/V3 của APK")
+            throw IOException("Không xác minh được chữ ký APK trên Android API $platformApi: " + verifier.errors)
         val checkedSchemes = ApkSignatureSchemeChecker.verifyRequired(
             file,
             v4SignatureFile = v4SignatureFile.takeIf { it.isFile },
@@ -470,17 +470,11 @@ internal object AppUpdateRepository {
             .filter { it.version != 4 && it.verified }
             .flatMap { it.signerSha256 + it.signerLineageSha256.values.flatten() }
             .toSet()
-        val installedIdentityHistory = installedHistory.ifEmpty { currentSigners }
-        val targetHasMultipleSigners = targetSigningInfo?.hasMultipleSigners() == true
-        val installedHasMultipleSigners = installedSigningInfo?.hasMultipleSigners() == true
-        val signerHistoryMatches = if (targetHasMultipleSigners || installedHasMultipleSigners) {
-            targetHasMultipleSigners && installedHasMultipleSigners && targetSigners == currentSigners
-        } else {
-            targetHistory.containsAll(installedIdentityHistory) &&
-                targetHistory.containsAll(currentSigners)
-        }
-        if (targetSigners.isEmpty() || currentSigners.isEmpty() || verifiedSchemeHistory.isEmpty() ||
-            !targetHistory.containsAll(verifiedSchemeHistory) || !signerHistoryMatches
+        if (!signingCompatible(
+                targetSigners, targetHistory, currentSigners, installedHistory,
+                verifiedSchemeHistory, targetSigningInfo?.hasMultipleSigners() == true,
+                installedSigningInfo?.hasMultipleSigners() == true
+            )
         ) {
             throw IOException("Chứng chỉ ký hoặc lineage không khớp với bản đang cài. Bản debug và APK dùng khóa khác không thể cập nhật đè.")
         }
@@ -496,6 +490,28 @@ internal object AppUpdateRepository {
             throw IOException("Phiên bản trong APK không khớp với bản phát hành ${release.tag}")
     }
 
+    /** A rotated APK can contain signers for newer Android versions that the
+     * device's PackageManager does not include in its selected signing history.
+     * Require the selected signer to be verified and the installed identity to
+     * be in the candidate's history. Multiple-signer packages must match exactly.
+     */
+    internal fun signingCompatible(
+        targetSigners: Set<String>,
+        targetHistory: Set<String>,
+        currentSigners: Set<String>,
+        installedHistory: Set<String>,
+        verifiedSchemeHistory: Set<String>,
+        targetHasMultipleSigners: Boolean,
+        installedHasMultipleSigners: Boolean
+    ): Boolean {
+        if (targetSigners.isEmpty() || currentSigners.isEmpty() || verifiedSchemeHistory.isEmpty()) return false
+        if (!verifiedSchemeHistory.containsAll(targetSigners) || !targetHistory.containsAll(targetSigners)) return false
+        if (targetHasMultipleSigners || installedHasMultipleSigners) {
+            return targetHasMultipleSigners && installedHasMultipleSigners && targetSigners == currentSigners
+        }
+        return targetHistory.containsAll(installedHistory.ifEmpty { currentSigners }) &&
+            targetHistory.containsAll(currentSigners)
+    }
     fun isDownloadedVersionInstallable(context: Context, file: File, allowSameVersionInstall: Boolean = false): Boolean {
         val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) ?: return false
         if (archive.packageName != context.packageName) return false
