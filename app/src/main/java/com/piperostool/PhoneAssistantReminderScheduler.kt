@@ -28,6 +28,9 @@ object PhoneAssistantReminderScheduler {
 
     fun schedule(context: Context) {
         val appContext = context.applicationContext
+        if (PhoneAssistantStore.enabled(appContext) && com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
+            PhoneAssistantBackground.startWatchdog(appContext)
+        }
         com.piperos.services.sdk.PiperServicesSdk.refreshPhoneAssistant(appContext) { response ->
             if (!response.ok) cancelLocally(appContext)
         }
@@ -35,6 +38,7 @@ object PhoneAssistantReminderScheduler {
 
     fun cancel(context: Context) {
         val appContext = context.applicationContext
+        PhoneAssistantBackground.cancel(appContext)
         com.piperos.services.sdk.PiperServicesSdk.refreshPhoneAssistant(appContext) { response ->
             if (!response.ok) cancelLocally(appContext)
         }
@@ -45,8 +49,11 @@ object PhoneAssistantReminderScheduler {
             !PhoneAssistantStore.enabled(context)
         ) {
             cancelLocally(context)
+            PhoneAssistantBackground.cancel(context)
         } else {
             scheduleLocally(context)
+            PhoneAssistantBackground.startWatchdog(context)
+            PhoneAssistantBackground.restoreEvents(context)
         }
     }
 
@@ -68,13 +75,14 @@ object PhoneAssistantReminderScheduler {
         if (inQuietHours) PhoneAssistantStore.setWasQuietAtLastCheck(context, true)
         val canNotify = PhoneAssistantStore.notificationsAllowedForThisApp(context) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (!PhoneAssistantStore.quietScheduleEnabled(context) && !PhoneAssistantStore.hasDeferredReminders(context)) {
+            cancelLocally(context)
+            return
+        }
         val delay = when {
             inQuietHours -> millisUntilMinute(context, PhoneAssistantStore.quietResumeMinute(context))
             canNotify && PhoneAssistantStore.hasDeferredReminders(context) -> TimeUnit.SECONDS.toMillis(15)
-            PhoneAssistantStore.quietScheduleEnabled(context) -> minOf(
-                PERIOD_MS,
-                millisUntilMinute(context, PhoneAssistantStore.quietRestMinute(context))
-            )
+            PhoneAssistantStore.quietScheduleEnabled(context) -> millisUntilMinute(context, PhoneAssistantStore.quietRestMinute(context))
             else -> PERIOD_MS
         }
         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delay.coerceAtLeast(1_000L), pending)
@@ -104,7 +112,7 @@ object PhoneAssistantReminderScheduler {
         pending.cancel()
     }
 
-    internal fun runChecks(context: Context) {
+    private fun isAuthorized(context: Context): Boolean {
         val authorized = CountDownLatch(1)
         var operationAllowed = false
         com.piperos.services.sdk.PiperServicesSdk.authorizeFeature(
@@ -115,26 +123,45 @@ object PhoneAssistantReminderScheduler {
             operationAllowed = response.ok && response.values.getBoolean("authorized")
             authorized.countDown()
         }
-        if (!runCatching { authorized.await(8, TimeUnit.SECONDS) && operationAllowed }.getOrDefault(false)) {
-            cancelLocally(context)
-            return
+        return runCatching { authorized.await(8, TimeUnit.SECONDS) && operationAllowed }.getOrDefault(false)
+    }
+
+    @Synchronized
+    internal fun runNotificationChecks(context: Context): Boolean {
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null || !PhoneAssistantStore.enabled(context)) return true
+        if (!PhoneAssistantStore.notificationsAllowedForThisApp(context) ||
+            !NotificationManagerCompat.from(context).areNotificationsEnabled()) return true
+        if (!isAuthorized(context)) return false
+        if (PhoneAssistantStore.isQuietTime(context)) {
+            PhoneAssistantStore.setWasQuietAtLastCheck(context, true)
+            return true
         }
-        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) return
-        if (!PhoneAssistantStore.enabled(context)) return
+        createChannel(context)
+        checkPendingAppNotifications(context)
+        return true
+    }
+
+    @Synchronized
+    internal fun runChecks(context: Context): Boolean {
+        if (!isAuthorized(context)) {
+            return false
+        }
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) return true
+        if (!PhoneAssistantStore.enabled(context)) return true
         createChannel(context)
         if (!PhoneAssistantStore.notificationsAllowedForThisApp(context) ||
             !NotificationManagerCompat.from(context).areNotificationsEnabled()
-        ) return
+        ) return true
         if (PhoneAssistantStore.isQuietTime(context)) {
             PhoneAssistantStore.setWasQuietAtLastCheck(context, true)
-            return
+            return true
         }
 
         val resumingAfterQuiet = PhoneAssistantStore.wasQuietAtLastCheck(context)
         PhoneAssistantStore.setWasQuietAtLastCheck(context, false)
         if (!resumingAfterQuiet && hasBacklog(context)) {
             deliverNextDeferred(context)
-            return
+            return true
         }
 
         if (resumingAfterQuiet) PhoneAssistantStore.setCollectingDeferredBatch(context, true)
@@ -147,6 +174,13 @@ object PhoneAssistantReminderScheduler {
             if (resumingAfterQuiet) PhoneAssistantStore.setCollectingDeferredBatch(context, false)
         }
         if (resumingAfterQuiet && hasBacklog(context)) deliverNextDeferred(context)
+        return true
+    }
+
+    internal fun rearmFallback(context: Context) {
+        if (PhoneAssistantStore.enabled(context) && com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
+            scheduleLocally(context)
+        }
     }
 
     private fun hasBacklog(context: Context) = PhoneAssistantStore.hasDeferredReminders(context)
@@ -551,26 +585,16 @@ private object ContentUrisHelper {
 class PhoneAssistantReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (!PhoneAssistantStore.enabled(context)) return
-        val pending = goAsync()
-        PhoneAssistantReminderSchedulerExecutor.executor.execute {
-            try {
-                PhoneAssistantReminderScheduler.runChecks(context.applicationContext)
-            } finally {
-                PhoneAssistantReminderScheduler.schedule(context.applicationContext)
-                pending.finish()
-            }
-        }
+        PhoneAssistantBackground.requestSync(context.applicationContext)
     }
 }
 
 class PhoneAssistantBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action == Intent.ACTION_BOOT_COMPLETED && PhoneAssistantStore.enabled(context)) {
+        if (intent?.action in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED) && PhoneAssistantStore.enabled(context)) {
             PhoneAssistantReminderScheduler.schedule(context)
+            PhoneAssistantBackground.startWatchdog(context)
+            PhoneAssistantBackground.ensureForeground(context)
         }
     }
-}
-
-private object PhoneAssistantReminderSchedulerExecutor {
-    val executor = Executors.newSingleThreadExecutor()
 }

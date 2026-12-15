@@ -15,6 +15,6 @@ object AppVersion {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0)
         }
-        return info.versionName ?: "4.0.2"
+        return info.versionName ?: "4.0.3.PRE"
     }
 }

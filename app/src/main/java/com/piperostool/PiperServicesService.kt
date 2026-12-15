@@ -265,7 +265,7 @@ class PiperServicesService : Service() {
     }
 
     companion object {
-        const val SERVICE_VERSION = "1.0.4"
+        const val SERVICE_VERSION = "1.0.5.PRE"
         const val ACTION_BIND_HOST = "com.piper.os.tool.action.BIND_PIPEROS_HOST"
         const val PIPEROS_TOOL_API_VERSION = 2
         const val SERVICES_PACKAGE = "com.piperostool.services"

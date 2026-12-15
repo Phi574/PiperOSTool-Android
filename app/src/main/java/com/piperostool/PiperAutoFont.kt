@@ -173,7 +173,7 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
     override fun onCreate() {
         super.onCreate()
         // The isolated PPS process has no FirebaseInitProvider; it only serves local Binder calls.
-        if (Application.getProcessName().endsWith(":pps")) return
+        if (Application.getProcessName().endsWith(":pps") || Application.getProcessName().endsWith(":core")) return
         AppUpdateMonitor.schedule(this)
         PiperComponentHealthMonitor.schedule(this)
         // Install App Check before any Firebase Auth, Firestore, or Database use.

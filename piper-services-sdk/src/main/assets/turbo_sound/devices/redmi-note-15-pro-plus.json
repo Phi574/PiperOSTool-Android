@@ -1,0 +1,160 @@
+{
+ "id": "redmi-note-15-pro-plus",
+ "name": "Redmi Note 15 Pro+",
+ "group": "Redmi Note & Phổ thông",
+ "class": "sym1115",
+ "chip": "Snapdragon 7s Gen 4",
+ "speaker": "Loa đôi đối xứng 1115, Dolby Atmos, Hi-Res",
+ "confidence": "xác nhận",
+ "calibration": "class-estimate",
+ "detectKeys": "",
+ "driver": {
+  "freqs": [
+   40,
+   90,
+   180,
+   350,
+   650,
+   1000,
+   2000,
+   4000,
+   8000,
+   16000
+  ],
+  "mbcCutoffs": [
+   180,
+   700,
+   2500
+  ],
+  "mbcThreshold": -16,
+  "mbcRatio": 4,
+  "mbcPostGain": 3.0,
+  "limiterThreshold": -1.5,
+  "limiterRelease": 80,
+  "caps": [
+   8,
+   13,
+   12
+  ],
+  "surroundMax": 700
+ },
+ "presets": {
+  "bass": [
+   6.0,
+   11.5,
+   10.5,
+   5.0,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ],
+  "bw": [
+   5.0,
+   9.5,
+   7.0,
+   2.0,
+   -2.0,
+   -2.0,
+   -1.0,
+   1.5,
+   5.0,
+   4.0
+  ],
+  "hifi": [
+   3.0,
+   5.5,
+   4.5,
+   1.0,
+   -1.5,
+   -1.0,
+   0.5,
+   2.5,
+   4.5,
+   6.0
+  ],
+  "vocal": [
+   1.0,
+   2.0,
+   1.5,
+   2.5,
+   1.5,
+   4.0,
+   3.0,
+   1.5,
+   1.5,
+   1.0
+  ],
+  "surround": [
+   -1.0,
+   0.0,
+   1.0,
+   -1.0,
+   -3.0,
+   -1.0,
+   2.0,
+   4.0,
+   6.0,
+   5.0
+  ],
+  "game": [
+   2.0,
+   4.0,
+   3.5,
+   3.0,
+   1.0,
+   3.5,
+   4.5,
+   4.0,
+   3.5,
+   2.5
+  ],
+  "movie": [
+   5.5,
+   10.5,
+   9.0,
+   3.5,
+   -1.5,
+   -0.5,
+   0.5,
+   2.0,
+   4.0,
+   3.5
+  ],
+  "sleep": [
+   3.0,
+   4.5,
+   3.0,
+   0.0,
+   -3.0,
+   -2.0,
+   -0.5,
+   -1.5,
+   -3.0,
+   -4.0
+  ],
+  "custom": [
+   6.0,
+   11.5,
+   10.5,
+   5.0,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ]
+ },
+ "bassQ": 1.3,
+ "subDefault": false,
+ "notes": [
+  "Cấu hình loa: Loa đôi đối xứng 1115, Dolby Atmos, Hi-Res.",
+  "Độ tin cậy thông số: xác nhận.",
+  "Chip: Snapdragon 7s Gen 4.",
+  "Đường cong neo theo cấu hình loa thật đã tra cứu + hệ số dòng máy, chưa đo kiểm âm học trên máy thật.",
+  "Driver DSP riêng: lưới tần số, nén đa dải, limiter và trần bảo vệ màng loa đặt theo cấu hình máy này, không dùng chung file với máy khác."
+ ]
+}

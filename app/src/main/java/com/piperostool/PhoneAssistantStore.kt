@@ -104,7 +104,10 @@ object PhoneAssistantStore {
 
     fun setEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
-        if (!enabled) clearEvents(context)
+        if (!enabled) {
+            PhoneAssistantBackground.cancelAllExact(context)
+            clearEvents(context)
+        }
     }
 
     fun pendingSetup(context: Context): Boolean =
@@ -572,11 +575,12 @@ object PhoneAssistantStore {
             trimEvents(next, now)
             writeEventsLocked(context, next)
         }
-        PhoneAssistantReminderScheduler.schedule(context)
+        pendingNotificationEvents(context).firstOrNull { it.key == key }?.let { PhoneAssistantBackground.scheduleEvent(context, it) }
     }
 
     fun removeNotification(context: Context, key: String?) {
         if (key.isNullOrBlank()) return
+        PhoneAssistantBackground.cancelEvent(context, key)
         synchronized(eventLock) {
             val events = readEventsLocked(context)
             val next = JSONArray()

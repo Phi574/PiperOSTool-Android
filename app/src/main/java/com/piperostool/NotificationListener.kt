@@ -1,14 +1,25 @@
 package com.piperostool
 
 import android.app.Notification
+import android.content.ComponentName
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 
 class NotificationListener : NotificationListenerService() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val rebind = Runnable {
+        if (PhoneAssistantStore.enabled(applicationContext) && PhoneAssistantStore.notificationListenerAllowed(applicationContext)) {
+            runCatching { requestRebind(ComponentName(this, NotificationListener::class.java)) }
+        }
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
+        handler.removeCallbacks(rebind)
         if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null &&
             PhoneAssistantStore.enabled(applicationContext)) {
             activeNotifications?.take(100)?.forEach(::forwardNotificationToCore)
@@ -40,10 +51,18 @@ class NotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        handler.removeCallbacks(rebind)
+        rebind.run()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(rebind)
+        super.onDestroy()
     }
 
     private fun forwardNotificationToCore(notification: StatusBarNotification) {
         val packageName = notification.packageName
+        if (packageName == applicationContext.packageName) return
         if (!PhoneAssistantStore.enabled(applicationContext) || !PhoneAssistantStore.isWatchingApp(applicationContext, packageName)) return
         val includeContent = PhoneAssistantStore.showNotificationPreview(applicationContext, packageName)
         val extras = notification.notification.extras

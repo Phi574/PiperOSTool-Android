@@ -1,0 +1,160 @@
+{
+ "id": "redmi-note-17",
+ "name": "Redmi Note 17",
+ "group": "Redmi Note & Phổ thông",
+ "class": "mono",
+ "chip": "Snapdragon 4 Gen 4",
+ "speaker": "Một loa đơn, Hi-Res",
+ "confidence": "xác nhận",
+ "calibration": "class-estimate",
+ "detectKeys": "",
+ "driver": {
+  "freqs": [
+   60,
+   130,
+   260,
+   480,
+   800,
+   1200,
+   2400,
+   4800,
+   8000,
+   16000
+  ],
+  "mbcCutoffs": [
+   260,
+   850,
+   3000
+  ],
+  "mbcThreshold": -13,
+  "mbcRatio": 4,
+  "mbcPostGain": 2.2,
+  "limiterThreshold": -1.5,
+  "limiterRelease": 65,
+  "caps": [
+   5,
+   9,
+   9
+  ],
+  "surroundMax": 0
+ },
+ "presets": {
+  "bass": [
+   4.5,
+   8.5,
+   8.0,
+   4.0,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ],
+  "bw": [
+   4.0,
+   7.0,
+   5.5,
+   1.5,
+   -2.0,
+   -2.0,
+   -1.0,
+   1.5,
+   5.0,
+   4.0
+  ],
+  "hifi": [
+   2.5,
+   4.5,
+   3.5,
+   1.0,
+   -1.5,
+   -1.0,
+   0.5,
+   2.5,
+   4.5,
+   6.0
+  ],
+  "vocal": [
+   1.0,
+   1.5,
+   1.0,
+   2.0,
+   1.5,
+   4.0,
+   3.0,
+   1.5,
+   1.5,
+   1.0
+  ],
+  "surround": [
+   -1.0,
+   0.0,
+   1.0,
+   -1.0,
+   -3.0,
+   -1.0,
+   2.0,
+   4.0,
+   6.0,
+   5.0
+  ],
+  "game": [
+   1.5,
+   3.0,
+   2.5,
+   2.5,
+   1.0,
+   3.5,
+   4.5,
+   4.0,
+   3.5,
+   2.5
+  ],
+  "movie": [
+   4.5,
+   8.0,
+   6.5,
+   2.5,
+   -1.5,
+   -0.5,
+   0.5,
+   2.0,
+   4.0,
+   3.5
+  ],
+  "sleep": [
+   2.5,
+   3.5,
+   2.5,
+   0.0,
+   -3.0,
+   -2.0,
+   -0.5,
+   -1.5,
+   -3.0,
+   -4.0
+  ],
+  "custom": [
+   4.5,
+   8.5,
+   8.0,
+   4.0,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ]
+ },
+ "bassQ": 1.4,
+ "subDefault": false,
+ "notes": [
+  "Cấu hình loa: Một loa đơn, Hi-Res.",
+  "Độ tin cậy thông số: xác nhận.",
+  "Chip: Snapdragon 4 Gen 4.",
+  "Đường cong neo theo cấu hình loa thật đã tra cứu + hệ số dòng máy, chưa đo kiểm âm học trên máy thật.",
+  "Driver DSP riêng: lưới tần số, nén đa dải, limiter và trần bảo vệ màng loa đặt theo cấu hình máy này, không dùng chung file với máy khác."
+ ]
+}

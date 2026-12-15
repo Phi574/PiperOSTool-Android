@@ -1,0 +1,160 @@
+{
+ "id": "redmi-pad-2-se-4g",
+ "name": "Redmi Pad 2 SE 4G",
+ "group": "Máy tính bảng (Xiaomi Pad & Redmi Pad)",
+ "class": "tabse",
+ "chip": "Snapdragon 6s 4G Gen 2",
+ "speaker": "Loa đôi đối xứng, Hi-Res",
+ "confidence": "xác nhận loa đôi",
+ "calibration": "class-estimate",
+ "detectKeys": "",
+ "driver": {
+  "freqs": [
+   45,
+   100,
+   200,
+   380,
+   680,
+   1000,
+   2000,
+   4000,
+   8000,
+   16000
+  ],
+  "mbcCutoffs": [
+   190,
+   720,
+   2600
+  ],
+  "mbcThreshold": -15,
+  "mbcRatio": 4,
+  "mbcPostGain": 2.7,
+  "limiterThreshold": -1.5,
+  "limiterRelease": 80,
+  "caps": [
+   7,
+   11,
+   10
+  ],
+  "surroundMax": 700
+ },
+ "presets": {
+  "bass": [
+   5.0,
+   9.5,
+   8.5,
+   4.0,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ],
+  "bw": [
+   4.0,
+   7.5,
+   6.0,
+   1.5,
+   -2.0,
+   -2.0,
+   -1.0,
+   1.5,
+   5.0,
+   4.0
+  ],
+  "hifi": [
+   2.5,
+   4.5,
+   4.0,
+   1.0,
+   -1.5,
+   -1.0,
+   0.5,
+   2.5,
+   4.5,
+   6.0
+  ],
+  "vocal": [
+   1.0,
+   1.5,
+   1.5,
+   2.0,
+   1.5,
+   4.0,
+   3.0,
+   1.5,
+   1.5,
+   1.0
+  ],
+  "surround": [
+   -1.0,
+   0.0,
+   1.0,
+   -1.0,
+   -3.0,
+   -1.0,
+   2.0,
+   4.0,
+   6.0,
+   5.0
+  ],
+  "game": [
+   1.5,
+   3.5,
+   3.0,
+   2.5,
+   1.0,
+   3.5,
+   4.5,
+   4.0,
+   3.5,
+   2.5
+  ],
+  "movie": [
+   4.5,
+   8.5,
+   7.0,
+   3.0,
+   -1.5,
+   -0.5,
+   0.5,
+   2.0,
+   4.0,
+   3.5
+  ],
+  "sleep": [
+   2.5,
+   4.0,
+   2.5,
+   0.0,
+   -3.0,
+   -2.0,
+   -0.5,
+   -1.5,
+   -3.0,
+   -4.0
+  ],
+  "custom": [
+   5.0,
+   9.5,
+   8.5,
+   4.0,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ]
+ },
+ "bassQ": 1.4,
+ "subDefault": false,
+ "notes": [
+  "Cấu hình loa: Loa đôi đối xứng, Hi-Res.",
+  "Độ tin cậy thông số: xác nhận loa đôi.",
+  "Chip: Snapdragon 6s 4G Gen 2.",
+  "Đường cong neo theo cấu hình loa thật đã tra cứu + hệ số dòng máy, chưa đo kiểm âm học trên máy thật.",
+  "Driver DSP riêng: lưới tần số, nén đa dải, limiter và trần bảo vệ màng loa đặt theo cấu hình máy này, không dùng chung file với máy khác."
+ ]
+}

@@ -1,0 +1,160 @@
+{
+ "id": "redmi-k70e",
+ "name": "Redmi K70E",
+ "group": "Redmi K & Turbo (Dòng Hiệu năng cao)",
+ "class": "asym1216",
+ "chip": "Dimensity 8300-Ultra",
+ "speaker": "Trên 1012 + dưới 1216, Dolby Atmos",
+ "confidence": "báo cáo",
+ "calibration": "class-estimate",
+ "detectKeys": "",
+ "driver": {
+  "freqs": [
+   42,
+   95,
+   190,
+   360,
+   650,
+   1000,
+   2000,
+   4000,
+   8000,
+   16000
+  ],
+  "mbcCutoffs": [
+   185,
+   710,
+   2550
+  ],
+  "mbcThreshold": -15,
+  "mbcRatio": 4,
+  "mbcPostGain": 2.8,
+  "limiterThreshold": -1.5,
+  "limiterRelease": 80,
+  "caps": [
+   7,
+   12,
+   11
+  ],
+  "surroundMax": 620
+ },
+ "presets": {
+  "bass": [
+   5.5,
+   10.0,
+   9.0,
+   4.5,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ],
+  "bw": [
+   4.5,
+   8.0,
+   6.5,
+   2.0,
+   -2.0,
+   -2.0,
+   -1.0,
+   1.5,
+   5.0,
+   4.0
+  ],
+  "hifi": [
+   2.5,
+   5.0,
+   4.0,
+   1.0,
+   -1.5,
+   -1.0,
+   0.5,
+   2.5,
+   4.5,
+   6.0
+  ],
+  "vocal": [
+   1.0,
+   2.0,
+   1.5,
+   2.0,
+   1.5,
+   4.0,
+   3.0,
+   1.5,
+   1.5,
+   1.0
+  ],
+  "surround": [
+   -1.0,
+   0.0,
+   1.0,
+   -1.0,
+   -3.0,
+   -1.0,
+   2.0,
+   4.0,
+   6.0,
+   5.0
+  ],
+  "game": [
+   2.0,
+   3.5,
+   3.0,
+   2.5,
+   1.0,
+   3.5,
+   4.5,
+   4.0,
+   3.5,
+   2.5
+  ],
+  "movie": [
+   5.0,
+   9.0,
+   7.5,
+   3.0,
+   -1.5,
+   -0.5,
+   0.5,
+   2.0,
+   4.0,
+   3.5
+  ],
+  "sleep": [
+   2.5,
+   4.0,
+   2.5,
+   0.0,
+   -3.0,
+   -2.0,
+   -0.5,
+   -1.5,
+   -3.0,
+   -4.0
+  ],
+  "custom": [
+   5.5,
+   10.0,
+   9.0,
+   4.5,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ]
+ },
+ "bassQ": 1.4,
+ "subDefault": false,
+ "notes": [
+  "Cấu hình loa: Trên 1012 + dưới 1216, Dolby Atmos.",
+  "Độ tin cậy thông số: báo cáo.",
+  "Chip: Dimensity 8300-Ultra.",
+  "Đường cong neo theo cấu hình loa thật đã tra cứu + hệ số dòng máy, chưa đo kiểm âm học trên máy thật.",
+  "Driver DSP riêng: lưới tần số, nén đa dải, limiter và trần bảo vệ màng loa đặt theo cấu hình máy này, không dùng chung file với máy khác."
+ ]
+}

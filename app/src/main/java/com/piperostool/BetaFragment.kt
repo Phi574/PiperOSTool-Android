@@ -182,6 +182,10 @@ class BetaFragment : Fragment() {
                 }
                 return
             }
+            page.findViewById<View>(R.id.featureTurboSound).setOnClickListener {
+                startActivity(Intent(requireContext(), TurboSoundActivity::class.java))
+            }
+            styleTurboSound(page)
             page.findViewById<View>(R.id.featureFileManager).setOnClickListener {
                 startActivity(Intent(requireContext(), PiperFileManagerActivity::class.java))
             }
@@ -221,4 +225,20 @@ class BetaFragment : Fragment() {
         root.findViewById<android.widget.ImageView>(R.id.phoneAssistantFeatureIconImage).imageTintList =
             android.content.res.ColorStateList.valueOf(if (signedIn) PiperModernUi.accentColor(context) else android.graphics.Color.GRAY)
         PiperModernUi.watch(requireActivity())
-    }}
+    }
+
+    private fun styleTurboSound(root: View) {
+        val context = root.context
+        val card = root.findViewById<MaterialCardView>(R.id.featureTurboSound)
+        card.setCardBackgroundColor(PiperModernUi.surfaceColor(context))
+        card.strokeColor = PiperModernUi.borderColor(context)
+        card.strokeWidth = (resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        card.radius = 20f * resources.displayMetrics.density
+        card.cardElevation = 0f
+        root.findViewById<TextView>(R.id.turboSoundFeatureTitle).setTextColor(PiperModernUi.textColor(context))
+        root.findViewById<TextView>(R.id.turboSoundFeatureSummary).setTextColor(PiperModernUi.secondaryTextColor(context))
+        root.findViewById<android.widget.ImageView>(R.id.turboSoundFeatureIconImage).imageTintList =
+            android.content.res.ColorStateList.valueOf(PiperModernUi.accentColor(context))
+        PiperModernUi.watch(requireActivity())
+    }
+}

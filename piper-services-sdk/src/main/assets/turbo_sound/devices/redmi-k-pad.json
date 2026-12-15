@@ -1,0 +1,160 @@
+{
+ "id": "redmi-k-pad",
+ "name": "Redmi K Pad",
+ "group": "Máy tính bảng (Xiaomi Pad & Redmi Pad)",
+ "class": "tabdual",
+ "chip": "Dimensity 9400+",
+ "speaker": "Loa đôi đối xứng 2016 cuộn kép, Dolby Atmos",
+ "confidence": "xác nhận",
+ "calibration": "class-estimate",
+ "detectKeys": "",
+ "driver": {
+  "freqs": [
+   30,
+   70,
+   140,
+   280,
+   550,
+   1000,
+   2000,
+   4000,
+   8000,
+   16000
+  ],
+  "mbcCutoffs": [
+   140,
+   600,
+   2200
+  ],
+  "mbcThreshold": -17,
+  "mbcRatio": 4,
+  "mbcPostGain": 3.2,
+  "limiterThreshold": -1.5,
+  "limiterRelease": 90,
+  "caps": [
+   10,
+   14,
+   13
+  ],
+  "surroundMax": 800
+ },
+ "presets": {
+  "bass": [
+   6.5,
+   12.0,
+   11.0,
+   5.5,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ],
+  "bw": [
+   5.5,
+   10.0,
+   7.5,
+   2.0,
+   -2.0,
+   -2.0,
+   -1.0,
+   1.5,
+   5.0,
+   4.0
+  ],
+  "hifi": [
+   3.5,
+   6.0,
+   5.0,
+   1.0,
+   -1.5,
+   -1.0,
+   0.5,
+   2.5,
+   4.5,
+   6.0
+  ],
+  "vocal": [
+   1.0,
+   2.0,
+   1.5,
+   3.0,
+   1.5,
+   4.0,
+   3.0,
+   1.5,
+   1.5,
+   1.0
+  ],
+  "surround": [
+   -1.0,
+   0.0,
+   1.0,
+   -1.0,
+   -3.0,
+   -1.0,
+   2.0,
+   4.0,
+   6.0,
+   5.0
+  ],
+  "game": [
+   2.0,
+   4.5,
+   4.0,
+   3.5,
+   1.0,
+   3.5,
+   4.5,
+   4.0,
+   3.5,
+   2.5
+  ],
+  "movie": [
+   6.0,
+   11.0,
+   9.5,
+   4.0,
+   -1.5,
+   -0.5,
+   0.5,
+   2.0,
+   4.0,
+   3.5
+  ],
+  "sleep": [
+   3.5,
+   5.0,
+   3.5,
+   0.0,
+   -3.0,
+   -2.0,
+   -0.5,
+   -1.5,
+   -3.0,
+   -4.0
+  ],
+  "custom": [
+   6.5,
+   12.0,
+   11.0,
+   5.5,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ]
+ },
+ "bassQ": 1.4,
+ "subDefault": false,
+ "notes": [
+  "Cấu hình loa: Loa đôi đối xứng 2016 cuộn kép, Dolby Atmos.",
+  "Độ tin cậy thông số: xác nhận.",
+  "Chip: Dimensity 9400+.",
+  "Đường cong neo theo cấu hình loa thật đã tra cứu + hệ số dòng máy, chưa đo kiểm âm học trên máy thật.",
+  "Driver DSP riêng: lưới tần số, nén đa dải, limiter và trần bảo vệ màng loa đặt theo cấu hình máy này, không dùng chung file với máy khác."
+ ]
+}

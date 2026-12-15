@@ -6,6 +6,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
@@ -47,12 +48,15 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.GRANT_RUNTIME_PERMISSIONS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.DUMP" tools:ignore="ProtectedPermissions" />
     <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
         <package android:name="com.piperostool.sdk" />
         <package android:name="com.piperostool.services" />
         <intent>
@@ -97,6 +101,7 @@
         <activity android:name=".PhoneAssistantSettingsActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool" />
         <activity android:name=".PhoneAssistantAdvancedActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool" />
         <activity android:name=".PhoneAssistantReminderOpenActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool" />
+        <activity android:name=".TurboSoundActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool" />
         <activity android:name=".StartupPermissionSetupActivity" android:exported="false" android:theme="@style/Theme.PiperOSTool" />
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
@@ -119,6 +124,29 @@
         </service>
 
         <service
+            android:name=".PhoneAssistantCoreService"
+            android:exported="false"
+            android:process=":core"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled phone assistant monitors call, SMS and calendar changes and delivers local reminders." />
+        </service>
+        <provider android:name=".PhoneAssistantRuntimeProvider"
+            android:authorities="${applicationId}.assistant.runtime" android:exported="false" />
+        <receiver android:name=".PhoneAssistantProviderChangeReceiver" android:exported="false" />
+        <service android:name=".PiperVoiceAssistant" android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" android:label="@string/phone_assistant_title">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/piper_voice_interaction" />
+        </service>
+        <service android:name=".PiperVoiceSessionService" android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service android:name=".PiperRecognitionService" android:exported="true"
+            android:permission="android.permission.RECORD_AUDIO">
+            <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
+        </service>
+
+        <service
             android:name=".PiperServicesService"
             android:exported="true">
             <intent-filter>
@@ -129,12 +157,14 @@
         <receiver
             android:name=".PhoneAssistantReminderReceiver"
             android:exported="false" />
+        <receiver android:name=".PhoneAssistantEventAlarmReceiver" android:exported="false" />
         <receiver
             android:name=".PhoneAssistantBootReceiver"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

@@ -1,0 +1,160 @@
+{
+ "id": "xiaomi-13",
+ "name": "Xiaomi 13",
+ "group": "Xiaomi (Dòng cao cấp)",
+ "class": "asym1014",
+ "chip": "Snapdragon 8 Gen 2",
+ "speaker": "Trên 1014B + dưới 1115K, Dolby Atmos",
+ "confidence": "xác nhận",
+ "calibration": "class-estimate",
+ "detectKeys": "",
+ "driver": {
+  "freqs": [
+   45,
+   100,
+   200,
+   380,
+   680,
+   1000,
+   2000,
+   4000,
+   8000,
+   16000
+  ],
+  "mbcCutoffs": [
+   190,
+   720,
+   2600
+  ],
+  "mbcThreshold": -15,
+  "mbcRatio": 4,
+  "mbcPostGain": 2.8,
+  "limiterThreshold": -1.5,
+  "limiterRelease": 80,
+  "caps": [
+   7,
+   12,
+   11
+  ],
+  "surroundMax": 680
+ },
+ "presets": {
+  "bass": [
+   5.5,
+   10.5,
+   9.5,
+   5.0,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ],
+  "bw": [
+   5.0,
+   8.5,
+   6.5,
+   2.0,
+   -2.0,
+   -2.0,
+   -1.0,
+   1.5,
+   5.0,
+   4.0
+  ],
+  "hifi": [
+   3.0,
+   5.0,
+   4.5,
+   1.0,
+   -1.5,
+   -1.0,
+   0.5,
+   2.5,
+   4.5,
+   6.0
+  ],
+  "vocal": [
+   1.0,
+   2.0,
+   1.5,
+   2.5,
+   1.5,
+   4.0,
+   3.0,
+   1.5,
+   1.5,
+   1.0
+  ],
+  "surround": [
+   -1.0,
+   0.0,
+   1.0,
+   -1.0,
+   -3.0,
+   -1.0,
+   2.0,
+   4.0,
+   6.0,
+   5.0
+  ],
+  "game": [
+   2.0,
+   4.0,
+   3.5,
+   3.0,
+   1.0,
+   3.5,
+   4.5,
+   4.0,
+   3.5,
+   2.5
+  ],
+  "movie": [
+   5.0,
+   9.5,
+   8.0,
+   3.5,
+   -1.5,
+   -0.5,
+   0.5,
+   2.0,
+   4.0,
+   3.5
+  ],
+  "sleep": [
+   3.0,
+   4.5,
+   3.0,
+   0.0,
+   -3.0,
+   -2.0,
+   -0.5,
+   -1.5,
+   -3.0,
+   -4.0
+  ],
+  "custom": [
+   5.5,
+   10.5,
+   9.5,
+   5.0,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ]
+ },
+ "bassQ": 1.4,
+ "subDefault": false,
+ "notes": [
+  "Cấu hình loa: Trên 1014B + dưới 1115K, Dolby Atmos.",
+  "Độ tin cậy thông số: xác nhận.",
+  "Chip: Snapdragon 8 Gen 2.",
+  "Đường cong neo theo cấu hình loa thật đã tra cứu + hệ số dòng máy, chưa đo kiểm âm học trên máy thật.",
+  "Driver DSP riêng: lưới tần số, nén đa dải, limiter và trần bảo vệ màng loa đặt theo cấu hình máy này, không dùng chung file với máy khác."
+ ]
+}

@@ -106,6 +106,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        PhoneAssistantBackground.ensureForeground(this)
 
         updateTabUI(currentTab)
         refreshThemeDependentChrome()

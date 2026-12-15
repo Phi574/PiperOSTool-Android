@@ -66,6 +66,10 @@ class PiperFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
+        if (message.data["type"] == "phone_assistant_refresh") {
+            PhoneAssistantBackground.requestSync(applicationContext)
+            return
+        }
         val title = message.notification?.title
             ?: message.data["title"]
             ?: getString(R.string.firebase_messaging_notification_title)

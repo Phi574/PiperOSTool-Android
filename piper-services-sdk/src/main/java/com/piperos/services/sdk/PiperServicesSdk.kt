@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Client SDK for the separately installed PiperOS Services companion. */
 object PiperServicesSdk {
-    const val SDK_VERSION = "1.0.4"
+    const val SDK_VERSION = "1.0.5.PRE"
     const val SERVICE_API_VERSION = 3
     const val SERVICES_PACKAGE = "com.piperostool.services"
     const val SDK_RUNTIME_PACKAGE = "com.piperostool.sdk"
@@ -43,7 +43,7 @@ object PiperServicesSdk {
     enum class Feature(val key: String) {
         AUTHENTICATION("authentication"), BROWSER("browser"), QR("qr"), MEDIA("media"),
         TWO_FACTOR("two_factor"), FAKE_MAP_GPS("fake_map_gps"), VIEW_REMOTE("view_remote"),
-        ADB("adb"), FILES("files"), PHONE_ASSISTANT("phone_assistant")
+        ADB("adb"), FILES("files"), PHONE_ASSISTANT("phone_assistant"), TURBO_SOUND("turbo_sound")
     }
 
     data class Response(val ok: Boolean, val values: Bundle, val error: String? = null)
@@ -184,12 +184,12 @@ object PiperServicesSdk {
             } else {
                 val api = response.values.getInt("service_api_version", 0)
                 val serviceVersion = response.values.getString("service_version")
-                val compatible = api == SERVICE_API_VERSION && isVersionAtLeast(serviceVersion, "1.0.4")
+                val compatible = api == SERVICE_API_VERSION && isVersionAtLeast(serviceVersion, "1.0.5.PRE")
                 Health(
                     available = compatible,
                     apiVersion = api,
                     serviceVersion = serviceVersion,
-                    error = if (compatible) null else "PiperOS Services 1.0.4 or newer is required",
+                    error = if (compatible) null else "PiperOS Services 1.0.5.PRE or newer is required",
                     latencyMs = android.os.SystemClock.elapsedRealtime() - startedAt
                 )
             }
@@ -232,7 +232,7 @@ object PiperServicesSdk {
                         val version = response.getString("sdk_version")
                         val available = response.getBoolean("ok") && api == SDK_API_VERSION && isVersionAtLeast(version, SDK_VERSION)
                         SdkHealth(available, version, api,
-                            if (available) null else response.getString("error") ?: "PiperOS SDK 1.0.4 or newer is required")
+                            if (available) null else response.getString("error") ?: "PiperOS SDK 1.0.5.PRE or newer is required")
                     }.getOrElse { SdkHealth(false, error = it.message ?: "PiperOS SDK runtime check failed") }
                     finish(check)
                 }
@@ -275,6 +275,14 @@ object PiperServicesSdk {
 
     fun refreshPhoneAssistant(context: Context, callback: (Response) -> Unit = {}) =
         invokeFeature(context, Feature.PHONE_ASSISTANT, "refresh", callback = callback)
+
+    /** Route Turbo Sound controls through the independently signed SDK and Services broker. */
+    fun invokeTurboSound(
+        context: Context,
+        action: String,
+        arguments: Bundle = Bundle(),
+        callback: (Response) -> Unit = {}
+    ) = invokeFeature(context, Feature.TURBO_SOUND, action, arguments, callback)
 
     fun enqueueUpdate(context: Context, metadata: Bundle, callback: (Response) -> Unit = {}) =
         request(context, OP_UPDATE_ENQUEUE, metadata, callback)

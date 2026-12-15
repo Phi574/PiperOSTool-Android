@@ -27,6 +27,11 @@ class PhoneAssistantActivity : AppCompatActivity() {
     private var servicesStatusView: TextView? = null
     private var servicesAvailable = false
     private var masterToggle: Switch? = null
+    private val microphoneRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { render() }
+    private val exactAlarmRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        PhoneAssistantBackground.setExactEnabled(this, PhoneAssistantBackground.canScheduleExact(this))
+        render()
+    }
 
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -133,6 +138,31 @@ class PhoneAssistantActivity : AppCompatActivity() {
         general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_autostart_button)) {
             openAutostartSettings()
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = PhoneAssistantUi.dp(this@PhoneAssistantActivity, 5) })
+        general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_overlay)) {
+            if (Settings.canDrawOverlays(this)) openAppDetails() else runCatching {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }.onFailure { openAppDetails() }
+        })
+        general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_recents)) {
+            PiperDialog.showConfirm(this, getString(R.string.phone_assistant_recents),
+                getString(R.string.phone_assistant_recents_hint), getString(android.R.string.ok)) { }
+        })
+        general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_default_assistant)) { chooseDefaultAssistant() })
+        general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_microphone)) {
+            microphoneRequest.launch(Manifest.permission.RECORD_AUDIO)
+        })
+        general.addView(Switch(this).apply {
+            text = getString(R.string.phone_assistant_exact_reminders)
+            setTextColor(PiperModernUi.textColor(this@PhoneAssistantActivity))
+            isChecked = PhoneAssistantBackground.exactEnabled(this@PhoneAssistantActivity) && PhoneAssistantBackground.canScheduleExact(this@PhoneAssistantActivity)
+            setOnCheckedChangeListener { _, checked ->
+                if (checked && Build.VERSION.SDK_INT >= 31 && !PhoneAssistantBackground.canScheduleExact(this@PhoneAssistantActivity)) {
+                    runCatching { exactAlarmRequest.launch(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) }
+                        .onFailure { render() }
+                } else PhoneAssistantBackground.setExactEnabled(this@PhoneAssistantActivity, checked)
+            }
+        })
+        general.addView(PhoneAssistantUi.body(this, getString(R.string.phone_assistant_exact_hint)))
         content.addView(general)
 
         content.addView(PhoneAssistantUi.section(this, getString(R.string.phone_assistant_advanced)))
@@ -280,6 +310,7 @@ class PhoneAssistantActivity : AppCompatActivity() {
         }
         PhoneAssistantStore.setPendingSetup(this, false)
         PhoneAssistantStore.setEnabled(this, true)
+        PhoneAssistantBackground.ensureForeground(this)
         PhoneAssistantReminderScheduler.schedule(this)
         render()
     }
@@ -306,6 +337,7 @@ class PhoneAssistantActivity : AppCompatActivity() {
             getString(R.string.phone_assistant_granted) else getString(R.string.phone_assistant_not_enabled)
         rows += "${getString(R.string.phone_assistant_battery_status)}: $battery"
         rows += "${getString(R.string.phone_assistant_autostart_status)}: ${getString(R.string.phone_assistant_manual_check)}"
+        rows += "${getString(R.string.phone_assistant_core_status)}: ${getString(if (PhoneAssistantBackground.coreRunning(this)) R.string.phone_assistant_granted else R.string.phone_assistant_not_enabled)}"
         return rows.joinToString("\n")
     }
 
@@ -314,6 +346,20 @@ class PhoneAssistantActivity : AppCompatActivity() {
             Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:$packageName"))
         } else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:$packageName"))
         runCatching { startActivity(intent) }.onFailure { openAppDetails() }
+    }
+
+    private fun chooseDefaultAssistant() {
+        val roles = getSystemService(android.app.role.RoleManager::class.java) ?: return
+        if (!roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+            Toast.makeText(this, R.string.phone_assistant_voice_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) return
+        PiperDialog.showConfirm(this, getString(R.string.phone_assistant_default_assistant),
+            getString(R.string.phone_assistant_default_explanation), getString(R.string.phone_assistant_open_settings)) {
+            runCatching { startActivity(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT)) }
+                .onFailure { runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) } }
+        }
     }
 
     private fun openAutostartSettings() {

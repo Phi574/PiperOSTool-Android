@@ -118,6 +118,7 @@ internal object PiperCoreGate {
     }
 
     private fun featureApiFor(label: String): PiperServicesSdk.Feature? = when {
+        label.contains("Turbo Sound", ignoreCase = true) || label.contains("Âm thanh Turbo", ignoreCase = true) -> PiperServicesSdk.Feature.TURBO_SOUND
         label.contains("Fake Map", ignoreCase = true) -> PiperServicesSdk.Feature.FAKE_MAP_GPS
         label.contains("Remote", ignoreCase = true) -> PiperServicesSdk.Feature.VIEW_REMOTE
         label.contains("2FA", ignoreCase = true) -> PiperServicesSdk.Feature.TWO_FACTOR

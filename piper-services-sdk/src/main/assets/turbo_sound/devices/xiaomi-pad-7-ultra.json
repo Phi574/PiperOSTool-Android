@@ -1,0 +1,160 @@
+{
+ "id": "xiaomi-pad-7-ultra",
+ "name": "Xiaomi Pad 7 Ultra",
+ "group": "Máy tính bảng (Xiaomi Pad & Redmi Pad)",
+ "class": "tab8",
+ "chip": "XRING O1",
+ "speaker": "8 loa (4 woofer + 4 trung/treble), buồng 16.5cc, Dolby Atmos",
+ "confidence": "xác nhận",
+ "calibration": "class-estimate",
+ "detectKeys": "",
+ "driver": {
+  "freqs": [
+   28,
+   65,
+   130,
+   260,
+   520,
+   1000,
+   2000,
+   4000,
+   8000,
+   16000
+  ],
+  "mbcCutoffs": [
+   130,
+   580,
+   2100
+  ],
+  "mbcThreshold": -17,
+  "mbcRatio": 4,
+  "mbcPostGain": 3.3,
+  "limiterThreshold": -1.5,
+  "limiterRelease": 95,
+  "caps": [
+   11,
+   14,
+   13
+  ],
+  "surroundMax": 900
+ },
+ "presets": {
+  "bass": [
+   7.5,
+   13.5,
+   12.0,
+   6.0,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ],
+  "bw": [
+   6.0,
+   11.0,
+   8.5,
+   2.5,
+   -2.0,
+   -2.0,
+   -1.0,
+   1.5,
+   5.0,
+   4.0
+  ],
+  "hifi": [
+   3.5,
+   6.5,
+   5.5,
+   1.0,
+   -1.5,
+   -1.0,
+   0.5,
+   2.5,
+   4.5,
+   6.0
+  ],
+  "vocal": [
+   1.0,
+   2.5,
+   2.0,
+   3.0,
+   1.5,
+   4.0,
+   3.0,
+   1.5,
+   1.5,
+   1.0
+  ],
+  "surround": [
+   -1.0,
+   0.0,
+   1.0,
+   -1.0,
+   -3.0,
+   -1.0,
+   2.0,
+   4.0,
+   6.0,
+   5.0
+  ],
+  "game": [
+   2.5,
+   5.0,
+   4.0,
+   3.5,
+   1.0,
+   3.5,
+   4.5,
+   4.0,
+   3.5,
+   2.5
+  ],
+  "movie": [
+   6.5,
+   12.0,
+   10.5,
+   4.0,
+   -1.5,
+   -0.5,
+   0.5,
+   2.0,
+   4.0,
+   3.5
+  ],
+  "sleep": [
+   3.5,
+   5.5,
+   3.5,
+   0.0,
+   -3.0,
+   -2.0,
+   -0.5,
+   -1.5,
+   -3.0,
+   -4.0
+  ],
+  "custom": [
+   7.5,
+   13.5,
+   12.0,
+   6.0,
+   -1.0,
+   0.0,
+   0.5,
+   1.0,
+   2.5,
+   2.0
+  ]
+ },
+ "bassQ": 1.4,
+ "subDefault": false,
+ "notes": [
+  "Cấu hình loa: 8 loa (4 woofer + 4 trung/treble), buồng 16.5cc, Dolby Atmos.",
+  "Độ tin cậy thông số: xác nhận.",
+  "Chip: XRING O1.",
+  "Đường cong neo theo cấu hình loa thật đã tra cứu + hệ số dòng máy, chưa đo kiểm âm học trên máy thật.",
+  "Driver DSP riêng: lưới tần số, nén đa dải, limiter và trần bảo vệ màng loa đặt theo cấu hình máy này, không dùng chung file với máy khác."
+ ]
+}
