@@ -27,6 +27,7 @@ class PhoneAssistantActivity : AppCompatActivity() {
     private var servicesStatusView: TextView? = null
     private var servicesAvailable = false
     private var masterToggle: Switch? = null
+    private val singlePermissionRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { render() }
     private val microphoneRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { render() }
     private val exactAlarmRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         PhoneAssistantBackground.setExactEnabled(this, PhoneAssistantBackground.canScheduleExact(this))
@@ -121,35 +122,16 @@ class PhoneAssistantActivity : AppCompatActivity() {
         general.addView(PhoneAssistantUi.body(this, getString(R.string.phone_assistant_permission_summary)))
         PhoneAssistantUi.addGap(general, this, 12)
         general.addView(PhoneAssistantUi.title(this, getString(R.string.phone_assistant_access_status)))
-        general.addView(PhoneAssistantUi.body(this, accessSummary()), LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = PhoneAssistantUi.dp(this@PhoneAssistantActivity, 6)
-        })
+        addPermissionRows(general)
         servicesStatusView = PhoneAssistantUi.body(
-            this,
-            getString(R.string.phone_assistant_services_checking, PiperServicesSdk.SDK_VERSION)
+            this, getString(R.string.phone_assistant_services_checking, PiperServicesSdk.SDK_VERSION)
         )
         general.addView(servicesStatusView, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = PhoneAssistantUi.dp(this@PhoneAssistantActivity, 8)
         })
-        PhoneAssistantUi.addGap(general, this, 10)
-        general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_battery_button)) {
-            openBatterySettings()
-        })
-        general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_autostart_button)) {
-            openAutostartSettings()
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = PhoneAssistantUi.dp(this@PhoneAssistantActivity, 5) })
-        general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_overlay)) {
-            if (Settings.canDrawOverlays(this)) openAppDetails() else runCatching {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            }.onFailure { openAppDetails() }
-        })
         general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_recents)) {
             PiperDialog.showConfirm(this, getString(R.string.phone_assistant_recents),
                 getString(R.string.phone_assistant_recents_hint), getString(android.R.string.ok)) { }
-        })
-        general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_default_assistant)) { chooseDefaultAssistant() })
-        general.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_microphone)) {
-            microphoneRequest.launch(Manifest.permission.RECORD_AUDIO)
         })
         general.addView(Switch(this).apply {
             text = getString(R.string.phone_assistant_exact_reminders)
@@ -186,6 +168,12 @@ class PhoneAssistantActivity : AppCompatActivity() {
             getString(R.string.phone_assistant_advanced_tuning_summary)
         ) { startActivity(Intent(this, PhoneAssistantAdvancedActivity::class.java)) }
         content.addView(advanced, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = PhoneAssistantUi.dp(this@PhoneAssistantActivity, 10)
+        })
+        content.addView(optionCard(
+            R.drawable.phone_assistant_history, getString(R.string.phone_assistant_history_title),
+            getString(R.string.phone_assistant_history_summary)
+        ) { startActivity(Intent(this, PhoneAssistantHistoryActivity::class.java)) }, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = PhoneAssistantUi.dp(this@PhoneAssistantActivity, 10)
         })
         content.addView(PhoneAssistantUi.body(this, getString(R.string.phone_assistant_privacy_note)), LinearLayout.LayoutParams(-1, -2).apply {
@@ -225,13 +213,8 @@ class PhoneAssistantActivity : AppCompatActivity() {
         card.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
         card.isClickable = true
         card.isFocusable = true
-        card.alpha = if (servicesAvailable) 1f else 0.58f
-        card.setOnClickListener {
-            if (!servicesAvailable) {
-                Toast.makeText(this, R.string.phone_assistant_services_unavailable, Toast.LENGTH_LONG).show()
-                refreshServicesStatus()
-            } else onClick()
-        }
+        // Navigation remains available while the asynchronous service status is refreshed.
+        card.setOnClickListener { onClick() }
         return card
     }
 
@@ -315,30 +298,80 @@ class PhoneAssistantActivity : AppCompatActivity() {
         render()
     }
 
-    private fun accessSummary(): String {
-        val rows = listOf(
+    private fun addPermissionRows(parent: LinearLayout) {
+        fun row(label: String, granted: Boolean, action: () -> Unit) {
+            val color = when {
+                granted && PiperModernUi.isDark(this) -> Color.rgb(74, 222, 128)
+                granted -> Color.rgb(21, 128, 61)
+                PiperModernUi.isDark(this) -> Color.rgb(248, 113, 113)
+                else -> Color.rgb(185, 28, 28)
+            }
+            val line = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, PhoneAssistantUi.dp(this@PhoneAssistantActivity, 8), 0, 0)
+            }
+            line.addView(View(this).apply {
+                setTag(R.id.piper_preserve_modern_colors, true)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(color)
+                }
+            }, LinearLayout.LayoutParams(PhoneAssistantUi.dp(this, 9), PhoneAssistantUi.dp(this, 9)).apply {
+                marginEnd = PhoneAssistantUi.dp(this@PhoneAssistantActivity, 8)
+            })
+            line.addView(TextView(this).apply {
+                setTag(R.id.piper_preserve_modern_colors, true)
+                text = "$label · ${getString(if (granted) R.string.phone_assistant_permission_granted else R.string.phone_assistant_permission_missing)}"
+                textSize = 13f
+                setTextColor(color)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            parent.addView(line)
+            if (!granted) parent.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_open_settings), action))
+        }
+        listOf(
             Manifest.permission.READ_CALL_LOG to R.string.phone_assistant_perm_call_log,
             Manifest.permission.READ_CONTACTS to R.string.phone_assistant_perm_contacts,
             Manifest.permission.READ_SMS to R.string.phone_assistant_perm_sms,
             Manifest.permission.READ_CALENDAR to R.string.phone_assistant_perm_calendar
-        ).map { (permission, label) ->
-            val granted = PhoneAssistantStore.hasPermission(this, permission)
-            val state = if (granted) getString(R.string.phone_assistant_granted) else getString(R.string.phone_assistant_unavailable)
-            "${getString(label)}: $state"
-        }.toMutableList()
-        val notifications = if (PhoneAssistantStore.notificationListenerAllowed(this))
-            getString(R.string.phone_assistant_granted) else getString(R.string.phone_assistant_not_enabled)
-        rows += "${getString(R.string.phone_assistant_perm_notifications)}: $notifications"
-        val ownNotifications = if (PhoneAssistantStore.notificationsAllowedForThisApp(this))
-            getString(R.string.phone_assistant_granted) else getString(R.string.phone_assistant_unavailable)
-        rows += "${getString(R.string.phone_assistant_perm_own_notifications)}: $ownNotifications"
-        rows += getString(R.string.phone_assistant_dialer_note)
-        val battery = if (PhoneAssistantStore.isBatteryOptimizationExempt(this))
-            getString(R.string.phone_assistant_granted) else getString(R.string.phone_assistant_not_enabled)
-        rows += "${getString(R.string.phone_assistant_battery_status)}: $battery"
-        rows += "${getString(R.string.phone_assistant_autostart_status)}: ${getString(R.string.phone_assistant_manual_check)}"
-        rows += "${getString(R.string.phone_assistant_core_status)}: ${getString(if (PhoneAssistantBackground.coreRunning(this)) R.string.phone_assistant_granted else R.string.phone_assistant_not_enabled)}"
-        return rows.joinToString("\n")
+        ).forEach { (permission, label) ->
+            row(getString(label), PhoneAssistantStore.hasPermission(this, permission)) {
+                singlePermissionRequest.launch(permission)
+            }
+        }
+        row(getString(R.string.phone_assistant_perm_notifications), PhoneAssistantStore.notificationListenerAllowed(this)) {
+            runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }.onFailure { openAppDetails() }
+        }
+        val notificationAllowed = PhoneAssistantStore.notificationsAllowedForThisApp(this) &&
+            androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+        row(getString(R.string.phone_assistant_perm_own_notifications), notificationAllowed) {
+            if (Build.VERSION.SDK_INT >= 33 && !PhoneAssistantStore.notificationsAllowedForThisApp(this))
+                singlePermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else runCatching {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }.onFailure { openAppDetails() }
+        }
+        row(getString(R.string.phone_assistant_battery_status), PhoneAssistantStore.isBatteryOptimizationExempt(this)) {
+            openBatterySettings()
+        }
+        row(getString(R.string.phone_assistant_overlay), Settings.canDrawOverlays(this)) {
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+                .onFailure { openAppDetails() }
+        }
+        val roles = getSystemService(android.app.role.RoleManager::class.java)
+        if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+            row(getString(R.string.phone_assistant_default_assistant), roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                chooseDefaultAssistant()
+            }
+        }
+        row(getString(R.string.phone_assistant_usage_access), PhoneAssistantReadState.hasUsageAccess(this)) {
+            runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.onFailure { openAppDetails() }
+        }
+        row(getString(R.string.phone_assistant_microphone), PhoneAssistantStore.hasPermission(this, Manifest.permission.RECORD_AUDIO)) {
+            microphoneRequest.launch(Manifest.permission.RECORD_AUDIO)
+        }
+        parent.addView(PhoneAssistantUi.button(this, getString(R.string.phone_assistant_autostart_button)) { openAutostartSettings() })
+        parent.addView(PhoneAssistantUi.body(this, getString(R.string.phone_assistant_autostart_manual_hint)))
     }
 
     private fun openBatterySettings() {

@@ -83,7 +83,7 @@ class InfoFragment : Fragment() {
             copyBasicInformation(sections)
         }
         view.findViewById<MaterialButton>(R.id.btnRefreshInfoHealth).setOnClickListener {
-            refreshHealth(view)
+            refreshHealth(view, force = true)
         }
 
         PiperModernUi.apply(view)
@@ -101,7 +101,8 @@ class InfoFragment : Fragment() {
             InfoHealthItem("internet", getString(R.string.info_health_internet_title), getString(R.string.info_health_check_prompt), InfoHealthState.CHECKING),
             InfoHealthItem("github", getString(R.string.info_health_github_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING),
             InfoHealthItem("firebase", getString(R.string.info_health_firebase_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING),
-            InfoHealthItem("google_play", getString(R.string.info_health_google_play_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING)
+            InfoHealthItem("google_play", getString(R.string.info_health_google_play_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING),
+            InfoHealthItem("app_integrity", getString(R.string.info_health_integrity_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING)
         ), R.id.infoHealthRows)
         showHealthItems(view, listOf(
             InfoHealthItem("piper_sdk", getString(R.string.info_health_piper_sdk_title), getString(R.string.info_health_not_checked), InfoHealthState.WAITING),
@@ -438,7 +439,12 @@ class InfoFragment : Fragment() {
             .onFailure { Toast.makeText(requireContext(), "Không tìm thấy ứng dụng phù hợp", Toast.LENGTH_SHORT).show() }
     }
 
-    private fun refreshHealth(root: View) {
+    override fun onDestroyView() {
+        healthCheckRunning = false
+        super.onDestroyView()
+    }
+
+    private fun refreshHealth(root: View, force: Boolean = false) {
         if (healthCheckRunning || !isAdded) return
         healthCheckRunning = true
         val button = root.findViewById<MaterialButton>(R.id.btnRefreshInfoHealth)
@@ -446,6 +452,7 @@ class InfoFragment : Fragment() {
         button.setText(R.string.info_health_button_checking)
         InfoConnectivityChecker.check(
             requireContext(),
+            force = force,
             onUpdate = update@{ _, items ->
                 if (!isAdded || view !== root) return@update
                 latestHealthItems = items
@@ -460,7 +467,7 @@ class InfoFragment : Fragment() {
                 latestHealthItems = items
                 root.findViewById<TextView>(R.id.tvInfoHealthCheckedAt).text = getString(
                     R.string.info_health_checked_at,
-                    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(InfoConnectivityChecker.checkedAt))
                 )
                 showHealthItems(root, items.filterNot { it.id == "piper_sdk" || it.id == "piper_services" }, R.id.infoHealthRows)
                 showHealthItems(root, items.filter { it.id == "piper_sdk" || it.id == "piper_services" }, R.id.infoPiperServicesRows)

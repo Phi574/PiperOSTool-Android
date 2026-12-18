@@ -10,3 +10,9 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 gradlew text eol=lf
+# Integrity policy signatures cover the exact file bytes.
+security/piper-integrity-policy.json -text
+security/piper-integrity-policy.sig -text
+app/src/main/assets/piper-integrity-policy.json -text
+app/src/main/assets/piper-integrity-policy.sig -text
+app/src/main/assets/piper-integrity-root.cer -text

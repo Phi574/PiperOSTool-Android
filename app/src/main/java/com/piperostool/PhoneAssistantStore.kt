@@ -36,7 +36,8 @@ data class PhoneAssistantEvent(
     val text: String,
     val notificationCategory: String = "",
     val postedAt: Long,
-    val lastRemindedAt: Long
+    val lastRemindedAt: Long,
+    val reminderCount: Int = 0
 )
 
 data class PhoneAssistantDeferredReminder(
@@ -103,11 +104,12 @@ object PhoneAssistantStore {
     fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
 
     fun setEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
         if (!enabled) {
+            PhoneAssistantHistory.clear(context)
             PhoneAssistantBackground.cancelAllExact(context)
             clearEvents(context)
         }
+        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
 
     fun pendingSetup(context: Context): Boolean =
@@ -548,24 +550,37 @@ object PhoneAssistantStore {
         title: String,
         text: String,
         category: String,
-        postedAt: Long
+        postedAt: Long,
+        fingerprint: String = ""
     ) {
         if (!enabled(context) || !isWatchingApp(context, packageName)) return
+        val handledAt = handledAt(context, INTERVAL_APPS, key).coerceAtLeast(handledAt(context, INTERVAL_EMAIL, key))
+        if (handledAt > 0 && postedAt <= handledAt) return
+        if (handledAt > 0) {
+            prefs(context).edit().remove("handled_${INTERVAL_APPS}_$key")
+                .remove("handled_${INTERVAL_EMAIL}_$key").apply()
+        }
         val preview = showNotificationPreview(context, packageName)
         val safeTitle = title.takeIf { preview }?.cleanText(160).orEmpty()
         val safeText = text.takeIf { preview }?.cleanText(260).orEmpty()
+        var replaced = false
         synchronized(eventLock) {
             val now = System.currentTimeMillis()
             val events = readEventsLocked(context)
-            val existing = events.optJSONObject(events.indexOfEvent(key))
+            val previous = events.optJSONObject(events.indexOfEvent(key))
+            val oldFingerprint = previous?.optString("fingerprint").orEmpty()
+            replaced = previous != null && fingerprint.isNotBlank() && oldFingerprint.isNotBlank() && fingerprint != oldFingerprint
+            val existing = previous.takeUnless { replaced }
             val event = JSONObject()
                 .put("key", key)
                 .put("package", packageName)
                 .put("title", safeTitle)
                 .put("text", safeText)
                 .put("notificationCategory", category)
+                .put("fingerprint", fingerprint)
                 .put("postedAt", existing?.optLong("postedAt")?.takeIf { it > 0 } ?: postedAt.takeIf { it > 0 } ?: now)
                 .put("lastRemindedAt", existing?.optLong("lastRemindedAt") ?: 0L)
+                .put("reminderCount", existing?.optInt("reminderCount") ?: 0)
             val next = JSONArray()
             for (i in 0 until events.length()) {
                 val current = events.optJSONObject(i) ?: continue
@@ -575,12 +590,19 @@ object PhoneAssistantStore {
             trimEvents(next, now)
             writeEventsLocked(context, next)
         }
+        if (replaced) {
+            PhoneAssistantBackground.cancelEvent(context, key)
+            runCatching { androidx.core.app.NotificationManagerCompat.from(context).cancel(key.hashCode()) }
+            runCatching { androidx.core.app.NotificationManagerCompat.from(context).cancel(key.hashCode() xor 0x40000000) }
+        }
         pendingNotificationEvents(context).firstOrNull { it.key == key }?.let { PhoneAssistantBackground.scheduleEvent(context, it) }
     }
 
     fun removeNotification(context: Context, key: String?) {
         if (key.isNullOrBlank()) return
         PhoneAssistantBackground.cancelEvent(context, key)
+        runCatching { androidx.core.app.NotificationManagerCompat.from(context).cancel(key.hashCode()) }
+        runCatching { androidx.core.app.NotificationManagerCompat.from(context).cancel(key.hashCode() xor 0x40000000) }
         synchronized(eventLock) {
             val events = readEventsLocked(context)
             val next = JSONArray()
@@ -618,7 +640,8 @@ object PhoneAssistantStore {
                     text = item.optString("text"),
                     notificationCategory = item.optString("notificationCategory"),
                     postedAt = item.optLong("postedAt"),
-                    lastRemindedAt = item.optLong("lastRemindedAt")
+                    lastRemindedAt = item.optLong("lastRemindedAt"),
+                    reminderCount = item.optInt("reminderCount")
                 )
             }
         }
@@ -629,7 +652,10 @@ object PhoneAssistantStore {
             val events = readEventsLocked(context)
             for (i in 0 until events.length()) {
                 val item = events.optJSONObject(i) ?: continue
-                if (item.optString("key") == key) item.put("lastRemindedAt", at)
+                if (item.optString("key") == key) {
+                    item.put("lastRemindedAt", at)
+                    item.put("reminderCount", item.optInt("reminderCount") + 1)
+                }
             }
             writeEventsLocked(context, events)
         }
@@ -653,7 +679,24 @@ object PhoneAssistantStore {
         return true
     }
 
+    private fun handledAt(context: Context, category: String, key: String): Long =
+        prefs(context).getLong("handled_${category}_$key", 0L)
+
+    fun isHandled(context: Context, category: String, key: String): Boolean =
+        handledAt(context, category, key).let { it > 0 && System.currentTimeMillis() - it <= EVENT_RETENTION_MS }
+
+    private fun removeDeferred(context: Context, category: String, key: String) = synchronized(eventLock) {
+        val current = readDeferredRemindersLocked(context)
+        val remaining = JSONArray()
+        for (i in 0 until current.length()) {
+            val item = current.optJSONObject(i) ?: continue
+            if (item.optString("category") != category || item.optString("eventKey") != key) remaining.put(item)
+        }
+        prefs(context).edit().putString(KEY_DEFERRED_REMINDERS, remaining.toString()).apply()
+    }
+
     fun markEventHandled(context: Context, category: String, eventKey: String) {
+        removeDeferred(context, category, eventKey)
         prefs(context).edit()
             .remove("last_${category}_$eventKey")
             .putLong("handled_${category}_$eventKey", System.currentTimeMillis())

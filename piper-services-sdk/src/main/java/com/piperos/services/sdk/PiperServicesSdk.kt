@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Client SDK for the separately installed PiperOS Services companion. */
 object PiperServicesSdk {
-    const val SDK_VERSION = "1.0.5.PRE"
+    const val SDK_VERSION = "1.0.6.PRE"
     const val SERVICE_API_VERSION = 3
     const val SERVICES_PACKAGE = "com.piperostool.services"
     const val SDK_RUNTIME_PACKAGE = "com.piperostool.sdk"
@@ -132,7 +132,8 @@ object PiperServicesSdk {
             }
             if (result.getOrDefault(false)) {
                 bound.set(true)
-                main.postAtTime(timeout, connection, android.os.SystemClock.uptimeMillis() + REQUEST_TIMEOUT_MS)
+                val timeoutMs = if (operation == OP_FEATURE_INVOKE && payload.getString(KEY_ACTION) == "lookup_email") 25_000L else REQUEST_TIMEOUT_MS
+                main.postAtTime(timeout, connection, android.os.SystemClock.uptimeMillis() + timeoutMs)
             } else if (result.exceptionOrNull() != null) {
                 val error = result.exceptionOrNull()!!
                 finish(Response(false, Bundle(), "PiperOS Services bind failed: ${error.javaClass.simpleName}: ${error.message ?: "no detail"}"))
@@ -159,6 +160,18 @@ object PiperServicesSdk {
             putBundle(KEY_ARGUMENTS, Bundle(arguments))
         }
         request(context, OP_FEATURE_INVOKE, payload, callback)
+    }
+
+    /** Resolve the email step through the signed Services broker. No password is sent. */
+    fun lookupEmail(context: Context, email: String, applicationId: String, apiKey: String,
+                    projectId: String, callback: (Response) -> Unit) {
+        val arguments = Bundle().apply {
+            putString("email", email)
+            putString("firebase_app_id", applicationId)
+            putString("firebase_api_key", apiKey)
+            putString("firebase_project_id", projectId)
+        }
+        invokeFeature(context, Feature.AUTHENTICATION, "lookup_email", arguments, callback)
     }
 
     /** Ask the independently signed Services and SDK runtimes to authorize one concrete feature operation. */

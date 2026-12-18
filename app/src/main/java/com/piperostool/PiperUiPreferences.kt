@@ -417,6 +417,10 @@ object PiperModernUi {
             }
             is MaterialButton -> {
                 view.isAllCaps = false
+                view.insetTop = 0
+                view.insetBottom = 0
+                view.stateListAnimator = null
+                view.elevation = 0f
                 val primary = isPrimaryAction(name)
                 if (view.isCheckable) {
                     val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
@@ -446,9 +450,8 @@ object PiperModernUi {
                     (1.5f * view.resources.displayMetrics.density).toInt().coerceAtLeast(1)
                 } else view.resources.displayMetrics.density.toInt().coerceAtLeast(1)
                 view.cornerRadius = (14f * view.resources.displayMetrics.density).toInt()
-                view.iconTint = android.content.res.ColorStateList.valueOf(
-                    if (primary) palette.onAccent else palette.secondaryText
-                )
+                view.iconTint = if (view.tag == "original_color_icon") null else
+                    android.content.res.ColorStateList.valueOf(if (primary) palette.onAccent else palette.secondaryText)
                 if (accentOutline) {
                     view.strokeColor = android.content.res.ColorStateList.valueOf(
                         ColorUtils.setAlphaComponent(palette.accent, 150)
@@ -549,6 +552,18 @@ object PiperModernUi {
                 }
                 if (name == "mediaPlayPause") {
                     view.background = rounded(palette.accent, palette.accent, 100f, view)
+                }
+                if (name == "btnHomeWindow") {
+                    view.backgroundTintList = null
+                    val inset = (4f * view.resources.displayMetrics.density).toInt()
+                    view.background = android.graphics.drawable.InsetDrawable(rounded(
+                        ColorUtils.blendARGB(palette.surface, palette.accent, 0.12f),
+                        ColorUtils.blendARGB(palette.border, palette.accent, 0.35f), 100f, view
+                    ), inset)
+                    val padding = (15f * view.resources.displayMetrics.density).toInt()
+                    view.setPadding(padding, padding, padding, padding)
+                    view.imageTintList = android.content.res.ColorStateList.valueOf(palette.accent)
+                    return
                 }
                 view.imageTintList = when (name) {
                     "btnExitBrowser" -> null

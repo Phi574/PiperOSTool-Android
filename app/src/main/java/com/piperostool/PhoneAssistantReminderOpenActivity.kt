@@ -8,30 +8,22 @@ import androidx.appcompat.app.AppCompatActivity
 class PhoneAssistantReminderOpenActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        PiperCoreGate.guard(this, "Trợ lý điện thoại") {
-            openReminderTarget()
-        }
-    }
-
-    private fun openReminderTarget() {
-        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
-            finish()
-            return
-        }
         val category = intent.getStringExtra(EXTRA_CATEGORY).orEmpty()
         val key = intent.getStringExtra(EXTRA_EVENT_KEY).orEmpty()
-        if (category == PhoneAssistantStore.INTERVAL_APPS || category == PhoneAssistantStore.INTERVAL_EMAIL) {
-            PhoneAssistantStore.removeNotification(this, key)
-        } else if (category.isNotBlank() && key.isNotBlank()) {
+        val source = PhoneAssistantTargets.get(key)
+        if (category.isNotBlank() && key.isNotBlank()) {
             PhoneAssistantStore.markEventHandled(this, category, key)
+            if (category == PhoneAssistantStore.INTERVAL_APPS || category == PhoneAssistantStore.INTERVAL_EMAIL) {
+                PhoneAssistantStore.removeNotification(this, key)
+                PhoneAssistantTargets.forget(key)
+            }
+            runCatching { androidx.core.app.NotificationManagerCompat.from(this).cancel(key.hashCode()) }
+            runCatching { androidx.core.app.NotificationManagerCompat.from(this).cancel(key.hashCode() xor 0x40000000) }
         }
-        val target = if (Build.VERSION.SDK_INT >= 33) {
-            intent.getParcelableExtra(EXTRA_TARGET, Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(EXTRA_TARGET)
-        }
-        runCatching { startActivity(target ?: Intent(this, PhoneAssistantActivity::class.java)) }
+        val target = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_TARGET, Intent::class.java)
+            else @Suppress("DEPRECATION") intent.getParcelableExtra<Intent>(EXTRA_TARGET)
+        val opened = source?.let { runCatching { it.send(); true }.getOrDefault(false) } ?: false
+        if (!opened && target != null) runCatching { startActivity(target) }
         finish()
     }
 

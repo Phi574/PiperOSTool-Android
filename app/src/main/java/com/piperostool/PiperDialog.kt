@@ -69,6 +69,7 @@ object PiperDialog {
         negativeLabel: String? = context.getString(android.R.string.cancel),
         neutralLabel: String? = null,
         destructive: Boolean = false,
+        requiresNetwork: Boolean = false,
         onPositive: () -> Boolean,
         onNeutral: (() -> Unit)? = null,
         onNegative: (() -> Unit)? = null
@@ -149,15 +150,28 @@ object PiperDialog {
                 onNegative?.invoke()
             })
         }
-        buttons.addView(dialogButton(context, positiveLabel, true, destructive) {
-            if (onPositive()) dialog.dismiss()
-        })
+        val positiveButton = dialogButton(context, positiveLabel, true, destructive) {
+            if ((!requiresNetwork || NetworkAccess.isOnline(context)) && onPositive()) dialog.dismiss()
+        }
+        if (requiresNetwork) {
+            positiveButton.isEnabled = NetworkAccess.isOnline(context)
+            positiveButton.alpha = if (positiveButton.isEnabled) 1f else 0.55f
+        }
+        buttons.addView(positiveButton)
         root.addView(buttons)
         PiperModernUi.applyDialog(root)
         PiperAutoFont.apply(root)
         dialog.setContentView(root)
         dialog.setCanceledOnTouchOutside(true)
+        var stopNetworkWatch: (() -> Unit)? = null
+        dialog.setOnDismissListener { stopNetworkWatch?.invoke() }
         dialog.setOnShowListener {
+            if (requiresNetwork) {
+                stopNetworkWatch = NetworkAccess.watch(context) { online ->
+                    positiveButton.isEnabled = online
+                    positiveButton.alpha = if (online) 1f else 0.55f
+                }
+            }
             dialog.window?.apply {
                 setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)

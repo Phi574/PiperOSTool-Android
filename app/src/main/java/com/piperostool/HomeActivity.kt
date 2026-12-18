@@ -26,6 +26,12 @@ import com.google.firebase.auth.FirebaseAuth
 import android.net.Uri
 import android.view.animation.DecelerateInterpolator
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collect
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -43,6 +49,13 @@ class HomeActivity : AppCompatActivity() {
 
     private var currentTab = 0
     private var infoHeaderCollapseProgress = 0f
+    private val greetingHandler = Handler(Looper.getMainLooper())
+    private val greetingRefresh = object : Runnable {
+        override fun run() {
+            if (currentTab != 4) updateHomeGreeting()
+            greetingHandler.postDelayed(this, 60_000L - System.currentTimeMillis() % 60_000L)
+        }
+    }
     private var backPressedTime: Long = 0
     private var isNavHidden = false
     private var isNavHiddenByKeyboard = false
@@ -54,7 +67,9 @@ class HomeActivity : AppCompatActivity() {
     private var sessionCheckGeneration = 0
     private var leavingForAccountState = false
     private val authStateListener = FirebaseAuth.AuthStateListener {
+        if (currentTab != 4) updateHomeGreeting()
         updateDrawerAccountAction()
+        currentWindowConfig?.let(::renderWindowConfig)
         if (FirebaseAuth.getInstance().currentUser != null && PhoneAssistantStore.enabled(this)) {
             PhoneAssistantReminderScheduler.schedule(this)
         }
@@ -81,11 +96,20 @@ class HomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         setContentView(R.layout.activity_home)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                HomeHealthMonitor.state.collect { snapshot ->
+                    if (currentTab != 4) renderHomeHealth(snapshot)
+                }
+            }
+        }
+        HomeHealthMonitor.start(this)
 
         PiperModernUi.watch(this)
         initViews()
         setupListeners()
         setupWindowDrawer()
+        NetworkAccess.observe(this, this) { updateDrawerAccountAction() }
         setupBackPressHandler()
         setupKeyboardAwareBottomNav()
         setupNavigationBarAwareBottomNav()
@@ -106,12 +130,19 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        greetingHandler.removeCallbacks(greetingRefresh)
+        greetingHandler.post(greetingRefresh)
         PhoneAssistantBackground.ensureForeground(this)
 
         updateTabUI(currentTab)
         refreshThemeDependentChrome()
         updateDrawerAccountAction()
         currentWindowConfig?.let(::renderWindowConfig)
+    }
+
+    override fun onPause() {
+        greetingHandler.removeCallbacks(greetingRefresh)
+        super.onPause()
     }
 
     override fun onStart() {
@@ -161,35 +192,136 @@ class HomeActivity : AppCompatActivity() {
             else -> R.drawable.home
         }
         headerIcon.setImageResource(headerIconResource)
-
-        when (selectedIndex) {
-            1 -> {
-                title.setText(R.string.beta_lab_title)
-                summary.setText(R.string.beta_lab_subtitle)
-            }
-            2 -> {
-                title.setText(R.string.apps_screen_title)
-                summary.setText(R.string.apps_screen_summary)
-            }
-            3 -> {
-                title.setText(R.string.settings_screen_title)
-                summary.setText(R.string.settings_screen_summary)
-            }
-            4 -> {
-                title.setText(R.string.info_screen_title)
-                summary.text = getString(
-                    R.string.info_shell_summary,
-                    AppVersion.name(this)
-                )
-            }
-            else -> {
-                title.setText(R.string.home_screen_title)
-                summary.setText(R.string.home_screen_summary)
-            }
+        val isInfo = selectedIndex == 4
+        val statusRow = findViewById<View>(R.id.homeStatusRow)
+        val dot = findViewById<View>(R.id.homeHealthDot)
+        findViewById<View>(R.id.homeGreetingGroup).visibility = if (isInfo) View.GONE else View.VISIBLE
+        dot.visibility = if (isInfo) View.GONE else View.VISIBLE
+        if (isInfo) {
+            statusRow.setOnClickListener(null)
+            statusRow.isClickable = false
+            statusRow.isFocusable = false
+            title.setText(R.string.info_screen_title)
+            summary.text = getString(R.string.info_shell_summary, AppVersion.name(this))
+            summary.setTag(R.id.piper_preserve_modern_colors, true)
+            summary.setTextColor(PiperModernUi.secondaryTextColor(this))
+        } else {
+            title.setText(when (selectedIndex) {
+                1 -> R.string.beta_lab_title
+                2 -> R.string.apps_screen_title
+                3 -> R.string.settings_screen_title
+                else -> R.string.home_screen_title
+            })
+            renderHomeHealth(HomeHealthMonitor.state.value)
+            updateHomeGreeting()
         }
         summary.alpha = if (selectedIndex == 4) infoHeaderCollapseProgress else 1f
         if (selectedIndex != 4) infoHeaderCollapseProgress = 0f
         headerIcon.contentDescription = title.text
+    }
+
+    private fun renderHomeHealth(snapshot: HomeHealthSnapshot) {
+        val summary = findViewById<TextView>(R.id.homeScreenSummary)
+        val state = when {
+            snapshot.running || snapshot.completedAt == 0L -> InfoHealthState.CHECKING
+            snapshot.items.any { it.state == InfoHealthState.UNAVAILABLE } -> InfoHealthState.UNAVAILABLE
+            snapshot.items.any { it.state == InfoHealthState.WARNING || it.state == InfoHealthState.SLOW } -> InfoHealthState.WARNING
+            else -> InfoHealthState.HEALTHY
+        }
+        summary.text = when (state) {
+            InfoHealthState.CHECKING -> snapshot.currentTitle?.let { getString(R.string.home_health_checking, it) }
+                ?: getString(R.string.home_health_waiting)
+            InfoHealthState.UNAVAILABLE -> getString(R.string.home_health_error)
+            InfoHealthState.WARNING -> getString(R.string.home_health_warning)
+            else -> getString(R.string.home_health_healthy)
+        }
+        val dark = PiperModernUi.isDark(this)
+        val color = when (state) {
+            InfoHealthState.HEALTHY -> if (dark) android.graphics.Color.rgb(74, 222, 128) else android.graphics.Color.rgb(21, 128, 61)
+            InfoHealthState.WARNING -> if (dark) android.graphics.Color.rgb(251, 191, 36) else android.graphics.Color.rgb(161, 98, 7)
+            InfoHealthState.UNAVAILABLE -> if (dark) android.graphics.Color.rgb(248, 113, 113) else android.graphics.Color.rgb(185, 28, 28)
+            else -> PiperModernUi.secondaryTextColor(this)
+        }
+        val dot = findViewById<View>(R.id.homeHealthDot)
+        // Keep the semantic status color independent of the theme's text tint.
+        dot.setTag(R.id.piper_preserve_modern_colors, true)
+        dot.backgroundTintList = null
+        dot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+        }
+        summary.setTag(R.id.piper_preserve_modern_colors, true)
+        summary.setTextColor(color)
+        val statusRow = findViewById<View>(R.id.homeStatusRow)
+        statusRow.isFocusable = true
+        statusRow.setOnClickListener { showHomeHealthLog() }
+    }
+
+    private fun showHomeHealthLog() {
+        val log = TextView(this).apply {
+            textSize = 14f
+            setTextColor(PiperModernUi.textColor(this@HomeActivity))
+        }
+        fun updateLog(snapshot: HomeHealthSnapshot) {
+            log.text = if (snapshot.items.isEmpty()) getString(R.string.home_health_no_log)
+            else snapshot.items.joinToString("\n\n") { item ->
+                val marker = when (item.state) {
+                    InfoHealthState.HEALTHY -> "🟢"
+                    InfoHealthState.WARNING, InfoHealthState.SLOW -> "🟡"
+                    InfoHealthState.UNAVAILABLE -> "🔴"
+                    else -> "○"
+                }
+                marker + " " + item.title + "\n" + item.detail
+            }
+        }
+        updateLog(HomeHealthMonitor.state.value)
+        val dialog = PiperDialog.showCustom(
+            context = this,
+            title = getString(R.string.home_health_log_title),
+            content = object : android.widget.ScrollView(this) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    val maxHeight = (resources.displayMetrics.heightPixels * 0.45f).toInt()
+                    super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST))
+                }
+            }.apply { addView(log) },
+            positiveLabel = getString(android.R.string.ok),
+            negativeLabel = null,
+            neutralLabel = getString(R.string.home_health_refresh),
+            onPositive = { true },
+            onNeutral = { HomeHealthMonitor.start(this, force = true) }
+        )
+        val job = lifecycleScope.launch { HomeHealthMonitor.state.collect { updateLog(it) } }
+        dialog.setOnDismissListener { job.cancel() }
+    }
+
+    private fun updateHomeGreeting() {
+        val now = ZonedDateTime.now()
+        val user = FirebaseAuth.getInstance().currentUser
+        val profile = if (user != null) runCatching { PhoneAssistantStore.profile(this) }.getOrNull() else null
+        val name = profile?.takeIf { it.uid == user?.uid }?.fullName?.trim()?.takeIf { it.isNotBlank() }
+            ?: user?.displayName?.trim()?.takeIf { it.isNotBlank() }
+            ?: getString(R.string.home_greeting_guest)
+        val (icon, greeting) = when (now.hour) {
+            in 4..5 -> R.drawable.sunrise_state to R.string.home_greeting_sunrise
+            in 6..10 -> R.drawable.morning_state to R.string.home_greeting_morning
+            in 11..15 -> R.drawable.noon_state to R.string.home_greeting_noon
+            in 16..21 -> R.drawable.night_state to R.string.home_greeting_night
+            else -> R.drawable.late_night_state to R.string.home_greeting_late
+        }
+        findViewById<ImageView>(R.id.homeGreetingIcon).apply {
+            setTag(R.id.piper_preserve_modern_colors, true)
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(PiperModernUi.accentColor(this@HomeActivity))
+        }
+        findViewById<TextView>(R.id.homeGreetingText).apply {
+            text = getString(greeting, name)
+            setTextColor(PiperModernUi.textColor(this@HomeActivity))
+        }
+        findViewById<TextView>(R.id.homeGreetingTime).apply {
+            val time = now.format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
+            text = getString(R.string.home_greeting_datetime, time, now.dayOfMonth, now.monthValue, now.year)
+            setTextColor(PiperModernUi.secondaryTextColor(this@HomeActivity))
+        }
     }
 
     /** Keeps the compact Info version line synchronized with the hero's actual scroll position. */
@@ -306,6 +438,9 @@ class HomeActivity : AppCompatActivity() {
     private fun updateDrawerAccountAction() {
         val button = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnHomeWindowLogout)
         val signedIn = FirebaseAuth.getInstance().currentUser != null
+        val online = NetworkAccess.isOnline(this)
+        button.isEnabled = online
+        button.alpha = if (online) 1f else 0.55f
         button.setText(if (signedIn) R.string.auth_logout else R.string.home_window_guest_action)
         button.setIconResource(if (signedIn) R.drawable.exit else R.drawable.user)
         if (!signedIn) {
@@ -586,19 +721,31 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun confirmLogout() {
-        PiperDialog.showConfirm(
+        if (!NetworkAccess.isOnline(this)) {
+            NetworkAccess.showOffline(findViewById(android.R.id.content))
+            return
+        }
+        PiperDialog.showCustom(
             context = this,
             title = getString(R.string.auth_logout),
             message = getString(R.string.logout_confirmation),
             positiveLabel = getString(R.string.auth_logout),
-            destructive = true
-        ) {
-            DeviceSessionManager.endCurrentSession(applicationContext) {
-                FirebaseAuth.getInstance().signOut()
-                updateDrawerAccountAction()
-                currentWindowConfig?.let(::renderWindowConfig)
+            destructive = true,
+            requiresNetwork = true,
+            onPositive = {
+                if (!NetworkAccess.isOnline(this)) {
+                    NetworkAccess.showOffline(findViewById(android.R.id.content))
+                    false
+                } else {
+                    DeviceSessionManager.endCurrentSession(applicationContext) {
+                        FirebaseAuth.getInstance().signOut()
+                        updateDrawerAccountAction()
+                        currentWindowConfig?.let(::renderWindowConfig)
+                    }
+                    true
+                }
             }
-        }
+        )
     }
     private fun setupBackPressHandler() {
         val callback = object : OnBackPressedCallback(true) {
@@ -770,7 +917,12 @@ class HomeActivity : AppCompatActivity() {
             postInvalidateOnAnimation()
         }
         findViewById<android.widget.ImageButton>(R.id.btnHomeWindow)?.apply {
-            background = null
+            background = android.graphics.drawable.InsetDrawable(android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(ColorUtils.blendARGB(ColorUtils.setAlphaComponent(PiperModernUi.dialogSurfaceColor(this@HomeActivity), 255), accent, 0.12f))
+                setStroke(dp(1), ColorUtils.setAlphaComponent(accent, 150))
+            }, dp(4))
+            setPadding(dp(15), dp(15), dp(15), dp(15))
             imageTintList = ColorStateList.valueOf(accent)
         }
         if (::listIcons.isInitialized && ::listTexts.isInitialized) {

@@ -20,6 +20,9 @@ class homeFragment : Fragment() {
     private var gameTab: TextView? = null
     private var utilityTab: TextView? = null
     private var tabIndicatorInitialized = false
+    private val authListener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { auth ->
+        view?.findViewById<View>(R.id.homePiper2fa)?.alpha = if (auth.currentUser == null) 0.48f else 1f
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -31,6 +34,7 @@ class homeFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        com.google.firebase.auth.FirebaseAuth.getInstance().addAuthStateListener(authListener)
         appTab = view.findViewById(R.id.homeTabApps)
         gameTab = view.findViewById(R.id.homeTabGames)
         utilityTab = view.findViewById(R.id.homeTabUtility)
@@ -74,6 +78,7 @@ class homeFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        com.google.firebase.auth.FirebaseAuth.getInstance().removeAuthStateListener(authListener)
         appTab = null
         gameTab = null
         utilityTab = null

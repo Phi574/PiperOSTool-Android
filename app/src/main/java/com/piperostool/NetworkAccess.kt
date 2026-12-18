@@ -20,6 +20,37 @@ object NetworkAccess {
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
+    /** Observe connectivity for a dialog; call the returned function when it closes. */
+    fun watch(context: Context, onChanged: (Boolean) -> Unit): () -> Unit {
+        val app = context.applicationContext
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        val handler = Handler(Looper.getMainLooper())
+        var closed = false
+        var last: Boolean? = null
+        fun publish() {
+            handler.post {
+                if (!closed) {
+                    val online = isOnline(app)
+                    if (last != online) {
+                        last = online
+                        onChanged(online)
+                    }
+                }
+            }
+        }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = publish()
+            override fun onLost(network: Network) = publish()
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = publish()
+        }
+        val registered = runCatching { manager.registerDefaultNetworkCallback(callback) }.isSuccess
+        publish()
+        return {
+            closed = true
+            if (registered) runCatching { manager.unregisterNetworkCallback(callback) }
+        }
+    }
+
     fun observe(
         owner: LifecycleOwner,
         context: Context,

@@ -45,7 +45,59 @@ internal object InfoConnectivityChecker {
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private data class Listener(
+        val update: (InfoHealthItem, List<InfoHealthItem>) -> Unit,
+        val complete: (List<InfoHealthItem>) -> Unit
+    )
+    private val listeners = mutableListOf<Listener>()
+    private var running = false
+    private var cached: List<InfoHealthItem>? = null
+    private var current: List<InfoHealthItem> = emptyList()
+    var checkedAt: Long = 0L
+        private set
+
+    /** Shared by Home and Info. Only an explicit refresh starts another session check. */
     fun check(
+        context: Context,
+        force: Boolean = false,
+        onUpdate: (InfoHealthItem, List<InfoHealthItem>) -> Unit,
+        onComplete: (List<InfoHealthItem>) -> Unit
+    ) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { check(context.applicationContext, force, onUpdate, onComplete) }
+            return
+        }
+        if (running) {
+            listeners.add(Listener(onUpdate, onComplete))
+            current.lastOrNull()?.let { onUpdate(it, current) }
+            return
+        }
+        val previous = cached
+        if (!force && previous != null) {
+            onComplete(previous)
+            return
+        }
+        running = true
+        current = emptyList()
+        listeners.add(Listener(onUpdate, onComplete))
+        runCheck(context.applicationContext,
+            onUpdate = { item, items ->
+                current = items
+                listeners.toList().forEach { it.update(item, items) }
+            },
+            onComplete = { items ->
+                cached = items
+                current = items
+                checkedAt = System.currentTimeMillis()
+                running = false
+                val waiting = listeners.toList()
+                listeners.clear()
+                waiting.forEach { it.complete(items) }
+            }
+        )
+    }
+
+    private fun runCheck(
         context: Context,
         onUpdate: (InfoHealthItem, List<InfoHealthItem>) -> Unit,
         onComplete: (List<InfoHealthItem>) -> Unit
@@ -88,6 +140,24 @@ internal object InfoConnectivityChecker {
             runCheck("google_play", R.string.info_health_google_play_title) { checkGooglePlayServicesBlocking(appContext) }
             runCheck("piper_sdk", R.string.info_health_piper_sdk_title) { checkPiperSdk(appContext) }
             runCheck("piper_services", R.string.info_health_piper_services_title) { checkPiperServices(appContext) }
+            runCheck("app_integrity", R.string.info_health_integrity_title) {
+                val local = listOf("tool", "sdk", "services").map { role ->
+                    role to PiperIntegrity.verifyPackage(appContext, role, force = true)
+                }
+                val failed = local.filterNot { it.second.valid }
+                val title = appContext.getString(R.string.info_health_integrity_title)
+                if (failed.isNotEmpty()) {
+                    InfoHealthItem("app_integrity", title,
+                        appContext.getString(R.string.info_health_integrity_failed,
+                            failed.joinToString(", ") { it.first }),
+                        if (failed.any { !it.second.missing }) InfoHealthState.UNAVAILABLE else InfoHealthState.WARNING)
+                } else {
+                    val remote = PiperIntegrity.compareGitHub(appContext)
+                    InfoHealthItem("app_integrity", title,
+                        appContext.getString(if (remote.valid) R.string.info_health_integrity_ok else R.string.info_health_integrity_offline),
+                        if (remote.valid) InfoHealthState.HEALTHY else InfoHealthState.WARNING)
+                }
+            }
             mainHandler.post { onComplete(results.values.toList()) }
         }
     }

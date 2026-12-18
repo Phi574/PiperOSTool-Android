@@ -27,6 +27,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -38,6 +39,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -51,6 +53,10 @@ import com.piperostool.privileged.client.PiperAppActionResult
 import com.piperostool.privileged.client.PiperPrivilegedClient
 import com.piperostool.privileged.ui.PiperAdbActivity
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -64,6 +70,11 @@ class AppsFragment : Fragment() {
 
     private lateinit var rvApps: RecyclerView
     private lateinit var progressBar: ProgressBar
+    private lateinit var loadingPanel: View
+    private lateinit var loadingCount: TextView
+    private lateinit var loadingBreakdown: TextView
+    private var scanJob: Job? = null
+    private var showHiddenActivities = false
     private lateinit var etSearchApp: EditText
     private lateinit var btnRefreshApps: View
     private lateinit var btnOpenApkEditor: View
@@ -112,6 +123,7 @@ class AppsFragment : Fragment() {
         private var cachedAllApps: List<AppInfoModel>? = null
         private const val APPS_PREFS = "piperos_apps_preferences"
         private const val KEY_FORCE_ACCESS = "force_private_activity_access"
+        private const val KEY_SHOW_HIDDEN_ACTIVITIES = "show_hidden_activities"
     }
 
     override fun onCreateView(
@@ -126,6 +138,19 @@ class AppsFragment : Fragment() {
 
         rvApps = view.findViewById(R.id.rvApps)
         progressBar = view.findViewById(R.id.progressBar)
+        loadingPanel = view.findViewById(R.id.appsLoadingPanel)
+        loadingCount = view.findViewById(R.id.tvAppsLoadingCount)
+        loadingBreakdown = view.findViewById(R.id.tvAppsLoadingBreakdown)
+        val hiddenCheck = view.findViewById<CheckBox>(R.id.checkShowHiddenActivities)
+        val prefs = requireContext().getSharedPreferences(APPS_PREFS, Context.MODE_PRIVATE)
+        showHiddenActivities = prefs.getBoolean(KEY_SHOW_HIDDEN_ACTIVITIES, false)
+        hiddenCheck.isChecked = showHiddenActivities
+        hiddenCheck.buttonTintList = android.content.res.ColorStateList.valueOf(PiperModernUi.accentColor(requireContext()))
+        hiddenCheck.setOnCheckedChangeListener { _, checked ->
+            showHiddenActivities = checked
+            prefs.edit().putBoolean(KEY_SHOW_HIDDEN_ACTIVITIES, checked).apply()
+            applyFilters()
+        }
         etSearchApp = view.findViewById(R.id.etSearchApp)
         btnRefreshApps = view.findViewById(R.id.btnRefreshApps)
         btnOpenApkEditor = view.findViewById(R.id.btnOpenApkEditor)
@@ -208,7 +233,7 @@ class AppsFragment : Fragment() {
             allApps = cachedAllApps!!
             updateTabCounts()
             applyFilters()
-            progressBar.visibility = View.GONE
+            loadingPanel.visibility = View.GONE
             rvApps.visibility = View.VISIBLE
         } else {
             loadApps()
@@ -403,7 +428,7 @@ class AppsFragment : Fragment() {
     }
 
     private fun applyFilters() {
-        val q = currentSearchQuery.lowercase(Locale.getDefault())
+        val q = currentSearchQuery.trim().lowercase(Locale.ROOT)
         val searchResults = mutableListOf<AppListItem>()
 
         for (app in allApps) {
@@ -419,12 +444,16 @@ class AppsFragment : Fragment() {
             if (q.isEmpty()) {
                 searchResults.add(AppListItem.App(app))
             } else {
-                if (app.name.lowercase().contains(q) || app.packageName.lowercase().contains(q)) {
-                    searchResults.add(AppListItem.App(app))
-                }
+                val appMatches = app.name.lowercase(Locale.ROOT).contains(q) ||
+                    app.packageName.lowercase(Locale.ROOT).contains(q)
+                if (appMatches) searchResults.add(AppListItem.App(app))
+                if (!showHiddenActivities) continue
                 for (act in app.activities) {
-                    val shortActName = act.name.substringAfterLast('.')
-                    if (act.name.lowercase().contains(q) || shortActName.lowercase().contains(q)) {
+                    val shortName = act.name.substringAfterLast('.').lowercase(Locale.ROOT)
+                    val qualifiedMatch = q.contains('.') &&
+                        !app.packageName.lowercase(Locale.ROOT).startsWith(q) &&
+                        act.name.lowercase(Locale.ROOT).contains(q)
+                    if (shortName.contains(q) || qualifiedMatch || (showHiddenActivities && appMatches)) {
                         searchResults.add(AppListItem.Activity(app, act))
                     }
                 }
@@ -466,80 +495,95 @@ class AppsFragment : Fragment() {
         )
     }
 
+    private fun updateScanProgress(scanned: Int, total: Int, user: Int, system: Int, disabled: Int) {
+        loadingCount.text = if (total > 0) getString(R.string.apps_loading_count, scanned, total)
+            else getString(R.string.apps_loading_count_initial)
+        loadingBreakdown.text = getString(R.string.apps_loading_breakdown, user, system, disabled)
+        progressBar.isIndeterminate = total <= 0
+        if (total > 0) {
+            progressBar.max = total
+            progressBar.progress = scanned.coerceAtMost(total)
+        }
+    }
+
     private fun loadApps() {
-        progressBar.visibility = View.VISIBLE
+        scanJob?.cancel()
+        loadingPanel.visibility = View.VISIBLE
         rvApps.visibility = View.GONE
+        updateScanProgress(0, 0, 0, 0, 0)
+        val safeContext = requireContext().applicationContext
 
-        val safeContext = context ?: return
-
-        CoroutineScope(Dispatchers.IO).launch {
+        scanJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val pm = safeContext.packageManager
-                val am = safeContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-
-                val runningProcesses = am.runningAppProcesses?.map { it.processName } ?: emptyList()
-                val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
-                val packages = pm.getInstalledPackages(flags)
-
-                val appList = mutableListOf<AppInfoModel>()
-
-                for (pack in packages) {
-                    if (!isAdded) return@launch // Chống văng app khi chuyển tab nhanh
-
-                    val appInfo = pack.applicationInfo
-                    if (appInfo != null) {
-                        val name = appInfo.loadLabel(pm).toString()
-                        val icon = appInfo.loadIcon(pm)
-                        val activities = pack.activities?.toList() ?: emptyList()
-
-                        val permsCount = pack.requestedPermissions?.size ?: 0
-                        val version = pack.versionName ?: "Unknown"
-                        val isSys = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-
-                        val apkFile = File(appInfo.sourceDir)
-                        val sizeBytes = if (apkFile.exists()) apkFile.length() else 0L
-                        val formattedSize = Formatter.formatShortFileSize(safeContext, sizeBytes)
-
-                        val isRunning = runningProcesses.contains(pack.packageName)
-
-                        appList.add(
-                            AppInfoModel(
-                                name = name,
+                val result = withContext(Dispatchers.IO) {
+                    val pm = safeContext.packageManager
+                    val am = safeContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                    val runningProcesses = am.runningAppProcesses?.map { it.processName }?.toSet().orEmpty()
+                    val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_PERMISSIONS or
+                        PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
+                    val packages = pm.getInstalledPackages(flags)
+                    val apps = mutableListOf<AppInfoModel>()
+                    var user = 0
+                    var system = 0
+                    var disabled = 0
+                    var lastUpdate = 0L
+                    withContext(Dispatchers.Main) { updateScanProgress(0, packages.size, 0, 0, 0) }
+                    for ((index, pack) in packages.withIndex()) {
+                        currentCoroutineContext().ensureActive()
+                        val info = pack.applicationInfo
+                        if (info != null) {
+                            val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                            val size = File(info.sourceDir).let { if (it.exists()) it.length() else 0L }
+                            apps.add(AppInfoModel(
+                                name = info.loadLabel(pm).toString(),
                                 packageName = pack.packageName,
-                                icon = icon,
-                                activities = activities,
-                                versionName = version,
-                                targetSdk = appInfo.targetSdkVersion,
+                                icon = info.loadIcon(pm),
+                                activities = pack.activities?.toList().orEmpty(),
+                                versionName = pack.versionName ?: "Unknown",
+                                targetSdk = info.targetSdkVersion,
                                 installTime = pack.firstInstallTime,
                                 updateTime = pack.lastUpdateTime,
-                                apkPath = appInfo.sourceDir,
-                                dataDir = appInfo.dataDir ?: "No Data",
-                                uid = appInfo.uid,
-                                isSystem = isSys,
-                                isEnabled = appInfo.enabled,
-                                apkSize = formattedSize,
-                                apkSizeBytes = sizeBytes,
-                                isRunning = isRunning,
-                                permissionsCount = permsCount
-                            )
-                        )
+                                apkPath = info.sourceDir,
+                                dataDir = info.dataDir ?: "No Data",
+                                uid = info.uid,
+                                isSystem = isSystem,
+                                isEnabled = info.enabled,
+                                apkSize = Formatter.formatShortFileSize(safeContext, size),
+                                apkSizeBytes = size,
+                                isRunning = pack.packageName in runningProcesses,
+                                permissionsCount = pack.requestedPermissions?.size ?: 0
+                            ))
+                            when {
+                                !info.enabled -> disabled++
+                                isSystem -> system++
+                                else -> user++
+                            }
+                        }
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastUpdate >= 100 || index == packages.lastIndex) {
+                            val scanned = index + 1
+                            val u = user
+                            val sy = system
+                            val d = disabled
+                            withContext(Dispatchers.Main) { updateScanProgress(scanned, packages.size, u, sy, d) }
+                            lastUpdate = now
+                        }
                     }
+                    apps.sortedBy { it.name.lowercase(Locale.getDefault()) }
                 }
-                appList.sortBy { it.name.lowercase(Locale.getDefault()) }
-
-                cachedAllApps = appList
-                allApps = appList
-
-                withContext(Dispatchers.Main) {
-                    if (!isAdded) return@withContext
-
-                    updateTabCounts()
-                    applyFilters()
-                    progressBar.visibility = View.GONE
-                    rvApps.visibility = View.VISIBLE
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
+                cachedAllApps = result
+                allApps = result
+                updateTabCounts()
+                applyFilters()
+                loadingPanel.visibility = View.GONE
+                rvApps.visibility = View.VISIBLE
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("AppsFragment", "Application scan failed", error)
+                loadingPanel.visibility = View.GONE
+                rvApps.visibility = View.VISIBLE
+                Toast.makeText(safeContext, R.string.apps_loading_failed, Toast.LENGTH_LONG).show()
             }
         }
     }

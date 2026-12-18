@@ -42,6 +42,9 @@ internal object PiperCoreGate {
         val app = context.applicationContext
         worker.execute {
             val missing = runCatching {
+                if (!PiperIntegrity.verifyPackage(app, "tool").valid) return@runCatching "integrity"
+                if (!PiperIntegrity.verifyPackage(app, "sdk").valid) return@runCatching "PiperOS SDK"
+                if (!PiperIntegrity.verifyPackage(app, "services").valid) return@runCatching "PiperOS Services"
                 val sdk = PiperServicesSdk.checkSdkNow(app)
                 if (!sdk.available) "PiperOS SDK" else {
                     val services = PiperServicesSdk.checkNow(app)

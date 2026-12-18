@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "tool": {"package": "com.piper.os.tool", "rootSha256": "2146EE0C106ED02C127BCFFF4187C433D9FBDC310B8CE1FE0ED0184B33556B36"},
+  "sdk": {"package": "com.piperostool.sdk", "rootSha256": "3D2A1FDB37E6A8207D411529556928948B68A767D3D7119FF1E03BAA4916B3C4"},
+  "services": {"package": "com.piperostool.services", "rootSha256": "7524F93E859F83B87F68C1E42A25B5D8B9EAE81F130E28728A0DB658D756E473"}
+}

@@ -202,6 +202,14 @@
             android:text="0 ứng dụng"
             android:textColor="#90FFFFFF"
             android:textSize="11sp" />
+        <CheckBox
+            android:id="@+id/checkShowHiddenActivities"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:minHeight="40dp"
+            android:text="@string/apps_show_hidden_activities"
+            android:textSize="11sp" />
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/btnSortApps"
             android:layout_width="100dp"
@@ -227,12 +235,37 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
-        <ProgressBar
-            android:id="@+id/progressBar"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+        <LinearLayout
+            android:id="@+id/appsLoadingPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:indeterminateTint="#7DFFB0" />
+            android:layout_marginHorizontal="28dp"
+            android:gravity="center"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/tvAppsLoadingCount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/apps_loading_count_initial"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+            <ProgressBar
+                android:id="@+id/progressBar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:indeterminate="true" />
+            <TextView
+                android:id="@+id/tvAppsLoadingBreakdown"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:textSize="12sp" />
+        </LinearLayout>
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvApps"
             android:layout_width="match_parent"

@@ -23,6 +23,10 @@ class BetaFragment : Fragment() {
     private var utilityTab: TextView? = null
     private var pageCallback: ViewPager2.OnPageChangeCallback? = null
     private var tabIndicatorInitialized = false
+    private val authListener = com.google.firebase.auth.FirebaseAuth.AuthStateListener {
+        val recycler = pager?.getChildAt(0) as? RecyclerView
+        recycler?.findViewHolderForAdapterPosition(2)?.itemView?.let(::stylePhoneAssistant)
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -37,6 +41,7 @@ class BetaFragment : Fragment() {
         val games = view.findViewById<TextView>(R.id.betaTabGames)
         val utility = view.findViewById<TextView>(R.id.betaTabUtility)
         pager = viewPager
+        com.google.firebase.auth.FirebaseAuth.getInstance().addAuthStateListener(authListener)
         appsTab = apps
         gamesTab = games
         utilityTab = utility
@@ -62,6 +67,7 @@ class BetaFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        com.google.firebase.auth.FirebaseAuth.getInstance().removeAuthStateListener(authListener)
         pageCallback?.let { pager?.unregisterOnPageChangeCallback(it) }
         pager?.adapter = null
         pager = null

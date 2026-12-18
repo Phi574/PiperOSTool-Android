@@ -187,6 +187,8 @@ object PhoneAssistantReminderScheduler {
 
     private fun deliverNextDeferred(context: Context) {
         val queued = PhoneAssistantStore.takeNextDeferredReminder(context) ?: return
+        refreshHistory(context)
+        if (PhoneAssistantHistory.entries(context).none { it.category == queued.category && it.key == queued.eventKey }) return
         val target = queued.targetIntentUri.takeIf(String::isNotBlank)?.let { encoded ->
             runCatching { Intent.parseUri(encoded, Intent.URI_INTENT_SCHEME) }.getOrNull()
         }
@@ -223,11 +225,23 @@ object PhoneAssistantReminderScheduler {
 
     private const val TEST_NOTIFICATION_ID = 78232
 
-    private fun checkMissedCalls(context: Context) {
-        if (!PhoneAssistantStore.hasPermission(context, android.Manifest.permission.READ_CALL_LOG)) return
+    internal fun refreshHistory(context: Context) {
+        if (!PhoneAssistantStore.enabled(context)) return
+        PhoneAssistantReadState.reconcile(context)
+        checkMissedCalls(context, collectOnly = true)
+        checkUnansweredSms(context, collectOnly = true)
+        checkCalendar(context, collectOnly = true)
+    }
+
+    private fun checkMissedCalls(context: Context, collectOnly: Boolean = false) {
+        if (!PhoneAssistantStore.hasPermission(context, android.Manifest.permission.READ_CALL_LOG)) {
+            PhoneAssistantHistory.replace(context, PhoneAssistantStore.INTERVAL_CALLS, emptyList())
+            return
+        }
+        val candidates = mutableListOf<AssistantHistoryEntry>()
         val now = System.currentTimeMillis()
         val cutoff = now - TimeUnit.DAYS.toMillis(7)
-        val columns = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.DATE, CallLog.Calls.TYPE)
+        val columns = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.DATE, CallLog.Calls.TYPE, CallLog.Calls.IS_READ)
         val calls = runCatching {
             context.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
@@ -240,17 +254,19 @@ object PhoneAssistantReminderScheduler {
                     val numberIndex = cursor.getColumnIndex(CallLog.Calls.NUMBER)
                     val dateIndex = cursor.getColumnIndex(CallLog.Calls.DATE)
                     val typeIndex = cursor.getColumnIndex(CallLog.Calls.TYPE)
+                    val readIndex = cursor.getColumnIndex(CallLog.Calls.IS_READ)
                     while (cursor.moveToNext()) add(
                         CallRow(
                             cursor.getString(numberIndex).orEmpty(),
                             cursor.getLong(dateIndex),
-                            cursor.getInt(typeIndex)
+                            cursor.getInt(typeIndex),
+                            readIndex >= 0 && cursor.getInt(readIndex) == 1
                         )
                     )
                 }
             }.orEmpty()
         }.getOrDefault(emptyList())
-        val missed = calls.filter { it.type == CallLog.Calls.MISSED_TYPE }
+        val missed = calls.filter { it.type == CallLog.Calls.MISSED_TYPE && !it.read }
         missed.mapNotNull { call ->
             val normalized = call.number.filter(Char::isDigit).takeLast(9)
             normalized.takeIf { it.isNotBlank() }?.let { it to call }
@@ -261,9 +277,13 @@ object PhoneAssistantReminderScheduler {
                     later.number.filter(Char::isDigit).takeLast(9) == normalized
             }
             val key = "${normalized}_${call.date}"
-            if (!returned && PhoneAssistantStore.shouldRemind(context, PhoneAssistantStore.INTERVAL_CALLS, key, call.date)) {
-                val name = contactName(context, call.number)
-                val sender = name ?: call.number
+            val name = contactName(context, call.number)
+            val sender = name ?: call.number
+            if (!returned && !PhoneAssistantStore.isHandled(context, PhoneAssistantStore.INTERVAL_CALLS, key)) {
+                candidates += AssistantHistoryEntry(PhoneAssistantStore.INTERVAL_CALLS, key, "",
+                    context.getString(R.string.phone_assistant_missed_call_title_from, sender), sender, call.date, 0)
+            }
+            if (!collectOnly && !returned && PhoneAssistantStore.shouldRemind(context, PhoneAssistantStore.INTERVAL_CALLS, key, call.date)) {
                 val eventAt = call.date
                 val recentCount = callsForNumber.count { eventAt - it.date <= TimeUnit.DAYS.toMillis(1) }.coerceAtLeast(1)
                 val reminderCount = PhoneAssistantStore.reminderCount(context, PhoneAssistantStore.INTERVAL_CALLS, key)
@@ -309,15 +329,19 @@ object PhoneAssistantReminderScheduler {
                     PhoneAssistantStore.INTERVAL_CALLS,
                     key
                 )
-                PhoneAssistantStore.markReminderSent(context, PhoneAssistantStore.INTERVAL_CALLS, key)
             }
         }
+        PhoneAssistantHistory.replace(context, PhoneAssistantStore.INTERVAL_CALLS, candidates)
     }
 
-    private fun checkUnansweredSms(context: Context) {
-        if (!PhoneAssistantStore.hasPermission(context, android.Manifest.permission.READ_SMS)) return
+    private fun checkUnansweredSms(context: Context, collectOnly: Boolean = false) {
+        if (!PhoneAssistantStore.hasPermission(context, android.Manifest.permission.READ_SMS)) {
+            PhoneAssistantHistory.replace(context, PhoneAssistantStore.INTERVAL_SMS, emptyList())
+            return
+        }
+        val candidates = mutableListOf<AssistantHistoryEntry>()
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7)
-        val columns = arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.BODY)
+        val columns = arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.BODY, Telephony.Sms.READ)
         val sms = runCatching {
             context.contentResolver.query(
                 Telephony.Sms.CONTENT_URI,
@@ -331,25 +355,30 @@ object PhoneAssistantReminderScheduler {
                     val dateIndex = cursor.getColumnIndex(Telephony.Sms.DATE)
                     val typeIndex = cursor.getColumnIndex(Telephony.Sms.TYPE)
                     val bodyIndex = cursor.getColumnIndex(Telephony.Sms.BODY)
+                    val readIndex = cursor.getColumnIndex(Telephony.Sms.READ)
                     while (cursor.moveToNext()) add(
                         SmsRow(
                             cursor.getString(addressIndex).orEmpty(),
                             cursor.getLong(dateIndex),
                             cursor.getInt(typeIndex),
-                            cursor.getString(bodyIndex).orEmpty()
+                            cursor.getString(bodyIndex).orEmpty(),
+                            readIndex >= 0 && cursor.getInt(readIndex) == 1
                         )
                     )
                 }
             }.orEmpty()
         }.getOrDefault(emptyList())
-        sms.filter { it.type == Telephony.Sms.MESSAGE_TYPE_INBOX }.forEach { message ->
+        sms.filter { it.type == Telephony.Sms.MESSAGE_TYPE_INBOX && !it.read }.forEach { message ->
             val replied = sms.any { later ->
                 later.type == Telephony.Sms.MESSAGE_TYPE_SENT && later.date > message.date && sameNumber(later.address, message.address)
             }
             val key = "${message.address}_${message.date}"
-            if (!replied && PhoneAssistantStore.shouldRemind(context, PhoneAssistantStore.INTERVAL_SMS, key, message.date)) {
-                val name = contactName(context, message.address)
-                val sender = name ?: message.address
+            val sender = contactName(context, message.address) ?: message.address
+            if (!replied && !PhoneAssistantStore.isHandled(context, PhoneAssistantStore.INTERVAL_SMS, key)) {
+                candidates += AssistantHistoryEntry(PhoneAssistantStore.INTERVAL_SMS, key, "",
+                    context.getString(R.string.phone_assistant_sms_title_from, sender), message.body, message.date, 0)
+            }
+            if (!collectOnly && !replied && PhoneAssistantStore.shouldRemind(context, PhoneAssistantStore.INTERVAL_SMS, key, message.date)) {
                 val body = if (PhoneAssistantStore.advancedEnabled(context)) {
                     context.getString(
                         R.string.phone_assistant_sms_context_body,
@@ -375,16 +404,21 @@ object PhoneAssistantReminderScheduler {
                     key.hashCode(),
                     reminder.first,
                     reminder.second,
-                    packageManagerLaunchIntent(context, "com.google.android.apps.messaging"),
+                    Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", message.address, null)),
                     PhoneAssistantStore.INTERVAL_SMS,
                     key
                 )
             }
         }
+        PhoneAssistantHistory.replace(context, PhoneAssistantStore.INTERVAL_SMS, candidates)
     }
 
-    private fun checkCalendar(context: Context) {
-        if (!PhoneAssistantStore.hasPermission(context, android.Manifest.permission.READ_CALENDAR)) return
+    private fun checkCalendar(context: Context, collectOnly: Boolean = false) {
+        if (!PhoneAssistantStore.hasPermission(context, android.Manifest.permission.READ_CALENDAR)) {
+            PhoneAssistantHistory.replace(context, PhoneAssistantStore.INTERVAL_CALENDAR, emptyList())
+            return
+        }
+        val candidates = mutableListOf<AssistantHistoryEntry>()
         val now = System.currentTimeMillis()
         val horizon = now + TimeUnit.DAYS.toMillis(1)
         val instances = CalendarContract.Instances.CONTENT_URI.buildUpon().apply {
@@ -403,13 +437,17 @@ object PhoneAssistantReminderScheduler {
                     val interval = PhoneAssistantStore.interval(context, PhoneAssistantStore.INTERVAL_CALENDAR)
                     if (begin - now <= TimeUnit.MINUTES.toMillis(interval.toLong())) {
                         val key = "${eventId}_$begin"
-                        if (PhoneAssistantStore.shouldRemind(context, PhoneAssistantStore.INTERVAL_CALENDAR, key, now - TimeUnit.MINUTES.toMillis(interval.toLong()))) {
+                        if (!PhoneAssistantStore.isHandled(context, PhoneAssistantStore.INTERVAL_CALENDAR, key)) {
+                            candidates += AssistantHistoryEntry(PhoneAssistantStore.INTERVAL_CALENDAR, key, "",
+                                context.getString(R.string.phone_assistant_calendar_title), title, begin, 0)
+                        }
+                        if (!collectOnly && PhoneAssistantStore.shouldRemind(context, PhoneAssistantStore.INTERVAL_CALENDAR, key, now - TimeUnit.MINUTES.toMillis(interval.toLong()))) {
                             postReminder(
                                 context,
                                 key.hashCode(),
                                 context.getString(R.string.phone_assistant_calendar_title),
                                 context.getString(R.string.phone_assistant_calendar_body, title),
-                                packageManagerLaunchIntent(context, "com.google.android.calendar"),
+                                Intent(Intent.ACTION_VIEW, android.content.ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)),
                                 PhoneAssistantStore.INTERVAL_CALENDAR,
                                 key
                             )
@@ -418,9 +456,11 @@ object PhoneAssistantReminderScheduler {
                 }
             }
         }
+        PhoneAssistantHistory.replace(context, PhoneAssistantStore.INTERVAL_CALENDAR, candidates)
     }
 
     private fun checkPendingAppNotifications(context: Context) {
+        PhoneAssistantReadState.reconcile(context)
         val packages = PhoneAssistantStore.watchedPackages(context)
         val labels = PhoneAssistantStore.installedLaunchableApps(context).associate { it.packageName to it.label }
         PhoneAssistantStore.pendingNotificationEvents(context)
@@ -467,7 +507,6 @@ object PhoneAssistantReminderScheduler {
                 )
                 val launch = packageManagerLaunchIntent(context, packageName)
                 postReminder(context, event.key.hashCode(), reminder.first, reminder.second, launch, category, event.key)
-                PhoneAssistantStore.markNotificationReminded(context, event.key)
             }
     }
 
@@ -523,10 +562,11 @@ object PhoneAssistantReminderScheduler {
                 android.Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) return
+        if (PhoneAssistantStore.isHandled(context, category, eventKey)) return
         val openIntent = Intent(context, PhoneAssistantReminderOpenActivity::class.java)
             .putExtra(PhoneAssistantReminderOpenActivity.EXTRA_CATEGORY, category)
             .putExtra(PhoneAssistantReminderOpenActivity.EXTRA_EVENT_KEY, eventKey)
-            .putExtra(PhoneAssistantReminderOpenActivity.EXTRA_TARGET, intent ?: Intent(context, PhoneAssistantActivity::class.java))
+            .putExtra(PhoneAssistantReminderOpenActivity.EXTRA_TARGET, intent)
         val pending = PendingIntent.getActivity(
             context,
             id,
@@ -535,18 +575,53 @@ object PhoneAssistantReminderScheduler {
         )
         val spokenTitle = title.toTtsFriendlyText()
         val spokenMessage = message.toTtsFriendlyText()
-        val notification = NotificationCompat.Builder(context, channelId(context))
-            .setSmallIcon(R.mipmap.ic_launcher_foreground)
-            .setContentTitle(spokenTitle)
-            .setContentText(spokenMessage)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(spokenMessage))
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setAutoCancel(true)
-            .setContentIntent(pending)
-            .build()
-        runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
+        val manager = NotificationManagerCompat.from(context)
+        val alertChannel = if (Build.VERSION.SDK_INT >= 36) createAlertChannel(context) else null
+        val alertChannelAvailable = alertChannel != null
+        fun build(channel: String, transient: Boolean): android.app.Notification {
+            val builder = NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.mipmap.ic_launcher_foreground)
+                .setContentTitle(spokenTitle)
+                .setContentText(spokenMessage)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(spokenMessage))
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(if (transient) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+            if (transient) builder.setTimeoutAfter(15_000L)
+            else if (Build.VERSION.SDK_INT >= 36 && alertChannelAvailable) builder.setSilent(true)
+            return builder.build()
+        }
+        // Android only promotes ongoing, user-initiated activities to Live Updates.
+        // A short, high-importance alert can be shown by supported devices for reminders.
+        val sent = runCatching {
+            manager.notify(id, build(channelId(context), false))
+            if (alertChannel != null) manager.notify(id xor 0x40000000, build(alertChannel, true))
+        }.isSuccess
+        if (sent) {
+            if (category == PhoneAssistantStore.INTERVAL_APPS || category == PhoneAssistantStore.INTERVAL_EMAIL)
+                PhoneAssistantStore.markNotificationReminded(context, eventKey)
+            else PhoneAssistantStore.markReminderSent(context, category, eventKey)
+        }
+    }
+
+    private fun createAlertChannel(context: Context): String? {
+        if (Build.VERSION.SDK_INT < 26) return null
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return null
+        val id = "${channelId(context)}_alert"
+        if (manager.getNotificationChannel(id) == null) {
+            val audio = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            manager.createNotificationChannel(NotificationChannel(
+                id, context.getString(R.string.phone_assistant_brief_alert_channel), NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                setSound(PhoneAssistantStore.notificationSoundUri(context), audio)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+            })
+        }
+        return id.takeIf { manager.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_HIGH }
     }
 
     private fun createChannel(context: Context) {
@@ -572,8 +647,8 @@ object PhoneAssistantReminderScheduler {
         return "${CHANNEL_ID}_${Integer.toHexString(sound.hashCode())}"
     }
 
-    private data class CallRow(val number: String, val date: Long, val type: Int)
-    private data class SmsRow(val address: String, val date: Long, val type: Int, val body: String)
+    private data class CallRow(val number: String, val date: Long, val type: Int, val read: Boolean)
+    private data class SmsRow(val address: String, val date: Long, val type: Int, val body: String, val read: Boolean)
 }
 
 private object ContentUrisHelper {

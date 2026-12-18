@@ -107,6 +107,9 @@ class PiperServicesService : Service() {
 
     private fun dispatchFeature(feature: String, action: String, arguments: Bundle): Bundle {
         if (!isTrustedFeatureCaller()) return failure("Untrusted PiperOS Tool API caller")
+        if (listOf("tool", "sdk", "services").any { !PiperIntegrity.verifyPackage(applicationContext, it).valid }) {
+            return failure("PiperOS application integrity verification failed")
+        }
         val sdk = PiperServicesSdk.checkSdkNow(applicationContext, 3_500L)
         if (!sdk.available) return failure(sdk.error ?: "PiperOS SDK is unavailable for this operation")
         val operation = arguments.getString(PiperServicesSdk.KEY_OPERATION).orEmpty()
@@ -217,7 +220,8 @@ class PiperServicesService : Service() {
                 payload.getString("title").orEmpty().take(512),
                 payload.getString("text").orEmpty().take(1_024),
                 payload.getString("category").orEmpty().take(64),
-                payload.getLong("posted_at", System.currentTimeMillis())
+                payload.getLong("posted_at", System.currentTimeMillis()),
+                payload.getString("fingerprint").orEmpty().take(64)
             )
             putBoolean("recorded", true)
         }
