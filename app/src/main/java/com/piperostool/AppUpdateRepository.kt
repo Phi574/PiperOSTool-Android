@@ -444,20 +444,33 @@ internal object AppUpdateRepository {
             v4SignatureFile = v4SignatureFile.takeIf { it.isFile },
             requireV4 = requiresV4Signature(release.tag)
         )
-        val archive = context.packageManager.getPackageArchiveInfo(
-            file.absolutePath,
-            PackageManager.GET_SIGNING_CERTIFICATES
-        )
-            ?: throw IOException("Tệp tải xuống không phải APK hợp lệ")
+        // Some OEM PackageManager builds cannot collect certificates from a
+        // downloaded archive even though apksig verified it successfully.
+        val archiveWithSigningInfo = runCatching {
+            context.packageManager.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+        }.getOrNull()
+        val archive = archiveWithSigningInfo ?: context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+            ?: throw IOException("Android không đọc được manifest của APK đã tải")
         if (archive.packageName != context.packageName)
             throw IOException("APK thuộc ứng dụng khác: ${archive.packageName}")
         val installed = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        val targetSigningInfo = archive.signingInfo
+        val targetSigningInfo = archiveWithSigningInfo?.signingInfo
         val installedSigningInfo = installed.signingInfo
+        val platformScheme = when {
+            platformApi >= 37 -> 32
+            platformApi >= 33 -> 31
+            platformApi >= 28 -> 3
+            else -> 2
+        }
+        val verifiedPlatformSigners = checkedSchemes.firstOrNull {
+            it.version == platformScheme && it.verified
+        }?.platformCurrentSignerSha256.orEmpty()
         val targetSigners = targetSigningInfo?.apkContentsSigners
-            ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
+            ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty().ifEmpty { verifiedPlatformSigners }
         val targetHistory = targetSigningInfo?.signingCertificateHistory
-            ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty().ifEmpty { targetSigners }
+            ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty().ifEmpty {
+                ApkSignatureSchemeChecker.platformSigningHistory(platformApi, checkedSchemes)
+            }
         val currentSigners = installedSigningInfo?.apkContentsSigners
             ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
         val installedHistory = installedSigningInfo?.signingCertificateHistory
@@ -472,7 +485,7 @@ internal object AppUpdateRepository {
             .toSet()
         if (!signingCompatible(
                 targetSigners, targetHistory, currentSigners, installedHistory,
-                verifiedSchemeHistory, targetSigningInfo?.hasMultipleSigners() == true,
+                verifiedSchemeHistory, (targetSigningInfo?.hasMultipleSigners() == true || (targetSigningInfo == null && targetSigners.size > 1)),
                 installedSigningInfo?.hasMultipleSigners() == true
             )
         ) {
