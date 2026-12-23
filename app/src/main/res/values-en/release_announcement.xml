@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="announcement_title">Hello, PiperOS Tool users!</string>
+    <string name="announcement_badge">COMING SOON · 4.0.6</string>
+    <string name="announcement_intro">We are upgrading the source code and refreshing the interface with Material 3 Expressive.</string>
+    <string name="announcement_body">We are improving the code, fixing issues and adding the Miuix style. These changes are planned for 4.0.6 with a comprehensive interface refresh.</string>
+    <string name="announcement_end">We will discontinue the old PiperOS Tool products and source-code interfaces to make future feature updates easier. Thank you again for being with us through every version.</string>
+    <string name="announcement_material">Material 3 Expressive</string>
+    <string name="announcement_miuix">Miuix</string>
+    <string name="announcement_preview">%1$s interface preview</string>
+    <string name="announcement_close">Close</string>
+</resources>

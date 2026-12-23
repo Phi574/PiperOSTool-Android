@@ -188,6 +188,7 @@ class PiperOsApplication : Application(), Application.ActivityLifecycleCallbacks
         AccountDataScope.activate(this, FirebaseAuth.getInstance().currentUser?.uid)
         FirebaseAuth.getInstance().addAuthStateListener(accountScopeListener)
         registerActivityLifecycleCallbacks(this)
+        PiperReleaseAnnouncement.install(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
