@@ -6,7 +6,8 @@
 
 <p align="center">
   Bộ công cụ Android kết hợp quản lý ứng dụng và tệp, trình duyệt, media,
-  xác thực, tiện ích hệ thống và điều khiển từ xa.
+  xác thực, tiện ích hệ thống và điều khiển từ xa — với hai giao diện
+  Material 3 Expressive và Miuix (phong cách HyperOS).
 </p>
 
 <p align="center">
@@ -20,7 +21,7 @@
 
 ## Mục lục
 
-1. [Tải ứng dụng và cập nhật](#tải-ứng-dụng-và-cập-nhật)
+1. [Tải bản mới nhất](#️-tải-bản-mới-nhất)
 2. [Bản đồ ứng dụng và các thành phần](#bản-đồ-ứng-dụng-và-các-thành-phần)
 3. [Tính năng theo từng trang](#tính-năng-theo-từng-trang)
 4. [Cấu hình giao diện bằng JSON](#cấu-hình-giao-diện-bằng-json)
@@ -29,19 +30,32 @@
 7. [Build và cấu hình Firebase](#build-và-cấu-hình-firebase)
 8. [Đóng góp và giấy phép](#đóng-góp-và-giấy-phép)
 
-## Tải ứng dụng và cập nhật
+## ⬇️ Tải bản mới nhất
 
-Bản nguồn đang chuẩn bị: PiperOS Tool **4.0.2**, versionCode **126**; SDK **1.0.4**, versionCode **104**; Services **1.0.4**, versionCode **104**. Yêu cầu Android 11 trở lên. Các liên kết dưới đây trỏ tới những bản đã phát hành trên GitHub.
+### [**Tải PiperOS Tool bản mới nhất**](https://github.com/Phi574/PiperOSTool-Android/releases/latest)
 
-- [Tải PiperOS Tool 4.0.0](https://github.com/Phi574/PiperOSTool-Android/releases/tag/v4.0.0)
-- [PiperOS SDK 1.0.2.PRE](https://github.com/Phi574/SDK_PiperOS_Tool/releases/tag/v1.0.2.PRE)
-- [PiperOS Services 1.0.2.PRE](https://github.com/Phi574/Services_PiperOS_Tool/releases/tag/v1.0.2.PRE)
+PiperOS gồm **3 ứng dụng phải cài đủ**: **Tool** (ứng dụng chính) + **SDK** (lớp trung gian) + **Services** (dịch vụ nền). Thiếu SDK/Services hoặc dùng bản quá cũ, Tool sẽ báo không tương thích.
+
+**Bản mới nhất: PiperOS Tool 4.0.6** (versionCode 132) · **SDK 1.0.7** (107) · **Services 1.0.7** (107). Yêu cầu **Android 11 trở lên**.
+
+| Thứ tự cài | Ứng dụng | Tải bản mới nhất |
+|---|---|---|
+| 1 | PiperOS SDK | [Tải SDK](https://github.com/Phi574/SDK_PiperOS_Tool/releases/latest) |
+| 2 | PiperOS Services | [Tải Services](https://github.com/Phi574/Services_PiperOS_Tool/releases/latest) |
+| 3 | PiperOS Tool | [Tải Tool](https://github.com/Phi574/PiperOSTool-Android/releases/latest) |
+
+Cách cài:
+
+1. Mở từng liên kết trên, kéo xuống mục **Assets** và tải file `.apk` (file `.idsig`/`.sha256` không cần bấm cài).
+2. Cài theo đúng thứ tự **SDK → Services → Tool**.
+3. **Cài đè lên bản cũ, không gỡ ứng dụng** để giữ dữ liệu, tài khoản và cài đặt. APK cùng chứng chỉ ký với các bản trước nên cài đè bình thường.
+
+Đã có PiperOS trên máy? Cách dễ nhất là cập nhật ngay trong app: **PiperOS Tool → Cài đặt → Cập nhật** — app tự tải, kiểm tra chữ ký/SHA-256 và cài đủ cả ba theo đúng thứ tự.
+
 - [Xem tất cả bản phát hành](https://github.com/Phi574/PiperOSTool-Android/releases)
 - [Đọc lịch sử thay đổi](CHANGELOG.md)
 
-Đây là bản Preview, có thể còn lỗi. Trong app, kênh Stable được dùng mặc định. Người dùng có thể chọn chương trình BETA hoặc PREVIEW trong phần cập nhật sau khi đọc và chấp nhận điều khoản tương ứng.
-
-Trình cập nhật kiểm tra package, phiên bản và chữ ký của APK trước khi cài. APK cập nhật đè cần cùng chứng chỉ ký với ứng dụng hiện tại. Mặc định app đề xuất phiên bản theo thứ tự để giảm rủi ro khi bỏ qua một bản chuyển tiếp.
+Trong app, kênh Stable được dùng mặc định. Người dùng có thể chọn chương trình BETA hoặc PREVIEW trong phần cập nhật sau khi đọc và chấp nhận điều khoản tương ứng. Trình cập nhật kiểm tra package, phiên bản, SHA-256 và chữ ký của APK trước khi cài; APK cập nhật đè cần cùng chứng chỉ ký với ứng dụng hiện tại.
 
 ## Bản đồ ứng dụng và các thành phần
 
